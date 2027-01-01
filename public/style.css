@@ -108,3 +108,13 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: co
 .small a { color: var(--accent); }
 .legend img { width: 16px; height: 16px; vertical-align: -3px; }
 .wallet { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+.board { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; padding: 10px 14px; }
+.board-stats, .segment, .tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.board .status { text-align: center; }
+#boardList { flex: 1; overflow-y: auto; list-style: none; display: flex; flex-direction: column; gap: 6px; }
+#boardList li { display: grid; grid-template-columns: 36px 1fr auto; gap: 8px; padding: 10px 12px;
+  background: var(--bg-card); border: 1px solid var(--border); border-radius: 10px; font-size: 14px; }
+#boardList li span:nth-child(2) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#boardList li.me { border-color: var(--accent); }
+.tabs { padding: 8px 14px; }
+button.active { border-color: var(--accent); color: var(--accent); }

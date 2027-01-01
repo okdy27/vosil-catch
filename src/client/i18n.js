@@ -1,7 +1,7 @@
 const dict = {
   id: {
     tagline: "Tangkap koin VOSIL yang berjatuhan, makin lama makin kencang.",
-    rate: "100 Coin = 1.00 Poin VOS", coins: "Coin", points: "Poin VOS", level: "Level", best: "Rekor",
+    rate: "1000 Coin = 1 VOS", tabPlay: "Main", tabBoard: "Peringkat", totalPlayers: "Total pemain", totalGames: "Total permainan", sortBest: "Skor terbaik", sortTotal: "Total koin", myRank: "Peringkat Anda: #{rank} ({score} coin)", noPlayers: "Belum ada pemain. Jadilah yang pertama!", boardFailed: "Peringkat gagal dimuat.", coins: "Coin", points: "Poin VOS", level: "Level", best: "Rekor",
     hp: "HP Keranjang", gold: "Gold", bomb: "Bom", rock: "Batu", heal: "Pulih",
     play: "Mulai Bermain", guest: "Main sebagai tamu", login: "Hubungkan Wallet", wallet: "Saldo wallet", balanceFailed: "Gagal dibaca", openInWorld: "Buka di World App untuk menghubungkan wallet.", again: "Main Lagi",
     pause: "Jeda", resume: "Lanjut", over: "Game Over", overSub: "Keranjang kehabisan HP.",
@@ -15,7 +15,7 @@ const dict = {
   },
   en: {
     tagline: "Catch the falling VOSIL coins. They get faster over time.",
-    rate: "100 Coins = 1.00 VOS Point", coins: "Coins", points: "VOS Points", level: "Level", best: "Best",
+    rate: "1000 Coins = 1 VOS", tabPlay: "Play", tabBoard: "Ranking", totalPlayers: "Total players", totalGames: "Total games", sortBest: "Best score", sortTotal: "Total coins", myRank: "Your rank: #{rank} ({score} coins)", noPlayers: "No players yet. Be the first!", boardFailed: "Could not load the ranking.", coins: "Coins", points: "VOS Points", level: "Level", best: "Best",
     hp: "Basket HP", gold: "Gold", bomb: "Bomb", rock: "Rock", heal: "Heal",
     play: "Play", guest: "Play as guest", login: "Connect Wallet", wallet: "Wallet balance", balanceFailed: "Unavailable", openInWorld: "Open in World App to connect your wallet.", again: "Play again",
     pause: "Pause", resume: "Resume", over: "Game Over", overSub: "Your basket ran out of HP.",

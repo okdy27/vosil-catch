@@ -1,0 +1,46 @@
+// Total pemain dan peringkat. Alamat wallet tidak pernah dikirim ke browser.
+const LIMIT = 50;
+
+// Username diambil server dari World, jadi tidak bisa dipalsukan pemain.
+export async function worldUsername(address) {
+  try {
+    const res = await fetch("https://usernames.worldcoin.org/api/v1/query", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ addresses: [address] }),
+      signal: AbortSignal.timeout(3000),
+    });
+    return (await res.json())?.[0]?.username ?? null;
+  } catch {
+    return null;
+  }
+}
+
+async function label(row) {
+  if (row.username) return row.username;
+  const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(row.address));
+  return "Player-" + [...new Uint8Array(hash, 0, 3)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+export async function leaderboard(env, sort, me) {
+  // "best" = skor tertinggi dalam satu permainan (adu skill), "total" = jumlah koin tercatat.
+  const score = sort === "total" ? "SUM(r.awarded)" : "MAX(r.coins)";
+  const ranked = `
+    SELECT r.address, p.username, ${score} AS score,
+           RANK() OVER (ORDER BY ${score} DESC) AS rank
+    FROM runs r LEFT JOIN players p ON p.address = r.address
+    WHERE r.finished_at IS NOT NULL
+    GROUP BY r.address`;
+  const totals = await env.DB.prepare(
+    "SELECT COUNT(DISTINCT address) AS players, COUNT(*) AS games FROM runs WHERE finished_at IS NOT NULL",
+  ).first();
+  const { results } = await env.DB.prepare(`SELECT * FROM (${ranked}) ORDER BY rank, address LIMIT ${LIMIT}`).all();
+  const mine = me && (await env.DB.prepare(`SELECT * FROM (${ranked}) WHERE address = ?`).bind(me).first());
+  const view = async (row) => ({ rank: row.rank, name: await label(row), score: row.score, me: row.address === me });
+  return {
+    players: totals.players,
+    games: totals.games,
+    top: await Promise.all(results.map(view)),
+    mine: mine ? await view(mine) : null,
+  };
+}

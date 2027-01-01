@@ -27,18 +27,18 @@ function setup(daily = 10, total = 1000) {
   return { env: { DB, DAILY_BUDGET_VOS: String(daily), TOTAL_BUDGET_VOS: String(total) }, db, give };
 }
 
-test("klaim hanya kelipatan 100 coin dan tidak bisa dua kali", async () => {
+test("klaim hanya kelipatan 1000 coin dan tidak bisa dua kali", async () => {
   const { env, give } = setup();
-  give("a", 250);
-  assert.equal((await queuePayout(env, "a")).coins, 200);
+  give("a", 2500);
+  assert.equal((await queuePayout(env, "a")).coins, 2000);
   assert.equal(await queuePayout(env, "a"), null);
-  assert.equal(await availableCoins(env, "a"), 50);
+  assert.equal(await availableCoins(env, "a"), 500);
 });
 
 test("anggaran harian dan total dipatuhi", async () => {
   for (const [daily, total] of [[5, 1000], [1000, 5]]) {
     const { env, give } = setup(daily, total);
-    give("a", 400); give("b", 200);
+    give("a", 4000); give("b", 2000);
     assert.ok(await queuePayout(env, "a"));
     assert.equal(await queuePayout(env, "b"), null);
   }
@@ -46,7 +46,7 @@ test("anggaran harian dan total dipatuhi", async () => {
 
 test("transaksi tertunda disiarkan ulang, tidak ditandatangani ulang", async () => {
   const { env, db, give } = setup();
-  give("a", 100);
+  give("a", 1000);
   await queuePayout(env, "a");
   let signs = 0, sends = 0, receipt = null;
   const chain = {
@@ -65,10 +65,10 @@ test("transaksi tertunda disiarkan ulang, tidak ditandatangani ulang", async () 
 
 test("transaksi yang ditolak mengembalikan saldo", async () => {
   const { env, give } = setup();
-  give("a", 100);
+  give("a", 1000);
   await queuePayout(env, "a");
   const chain = { nextNonce: async () => 0, sign: async () => ({ raw: "0x01", hash: "0x02" }), broadcast: async () => {}, receiptStatus: async () => "reverted" };
   await processPayouts(env, chain);
   await processPayouts(env, chain);
-  assert.equal(await availableCoins(env, "a"), 100);
+  assert.equal(await availableCoins(env, "a"), 1000);
 });

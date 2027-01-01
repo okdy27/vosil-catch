@@ -127,7 +127,7 @@ async function claim() {
 
 function updateHud() {
   $("coinHud").textContent = state.coins;
-  $("vosHud").textContent = (state.coins / COINS_PER_VOS_POINT).toFixed(2);
+  $("vosHud").textContent = (state.coins / COINS_PER_VOS_POINT).toFixed(3);
   $("lvHud").textContent = state.level;
   $("bestHud").textContent = state.best;
   $("hpFill").style.width = `${Math.max(0, Math.min(100, (state.hp / state.maxHp) * 100))}%`;
@@ -169,7 +169,7 @@ async function resetGame() {
 async function finishGame() {
   state.keys.left = state.keys.right = false;
   $("finalCoins").textContent = state.coins;
-  $("finalVos").textContent = (state.coins / COINS_PER_VOS_POINT).toFixed(2);
+  $("finalVos").textContent = (state.coins / COINS_PER_VOS_POINT).toFixed(3);
   $("gameOverOverlay").classList.remove("hidden");
   const status = $("saveStatus");
   if (!runId) {
@@ -179,11 +179,51 @@ async function finishGame() {
   status.textContent = t("saving");
   try {
     const result = await api("/api/run/finish", { runId, coins: state.coins, playSeconds: state.elapsed });
-    status.textContent = t("saved", { awarded: result.awarded, points: (result.points / COINS_PER_VOS_POINT).toFixed(2) });
+    status.textContent = t("saved", { awarded: result.awarded, points: (result.points / COINS_PER_VOS_POINT).toFixed(3) });
     setBalance(result.points);
   } catch {
     status.textContent = t("failed");
   }
+}
+
+// ---------- Peringkat ----------
+let boardSort = "best";
+
+async function loadBoard() {
+  const list = $("boardList");
+  list.textContent = "…";
+  $("myRank").textContent = "";
+  for (const b of document.querySelectorAll("[data-sort]")) b.classList.toggle("active", b.dataset.sort === boardSort);
+  try {
+    const sort = boardSort;
+    const data = await api(`/api/leaderboard?sort=${sort}`);
+    if (sort !== boardSort) return; // jawaban lama, pemain sudah pindah tab
+    $("totalPlayers").textContent = data.players.toLocaleString(lang);
+    $("totalGames").textContent = data.games.toLocaleString(lang);
+    list.textContent = data.top.length ? "" : t("noPlayers");
+    for (const row of data.top) {
+      const li = document.createElement("li");
+      li.classList.toggle("me", row.me);
+      for (const text of [["🥇", "🥈", "🥉"][row.rank - 1] ?? row.rank, row.name, row.score.toLocaleString(lang)]) {
+        const span = document.createElement("span");
+        span.textContent = text;
+        li.append(span);
+      }
+      list.append(li);
+    }
+    if (data.mine) $("myRank").textContent = t("myRank", { rank: data.mine.rank, score: data.mine.score.toLocaleString(lang) });
+  } catch {
+    list.textContent = t("boardFailed");
+  }
+}
+
+function showTab(name) {
+  const board = name === "board";
+  if (board) setPaused(true);
+  $("board").hidden = !board;
+  for (const el of document.querySelectorAll(".play-view")) el.hidden = board;
+  for (const b of document.querySelectorAll("[data-tab]")) b.classList.toggle("active", b.dataset.tab === name);
+  if (board) loadBoard();
 }
 
 // ---------- World App ----------
@@ -203,7 +243,7 @@ async function signIn() {
     refreshBalance();
     $("loginStatus").textContent = t("loggedIn", {
       name: MiniKit.user?.username || "player",
-      points: (points / COINS_PER_VOS_POINT).toFixed(2),
+      points: (points / COINS_PER_VOS_POINT).toFixed(3),
     });
     $("loginBtn").hidden = true;
     $("startBtn").textContent = t("play");
@@ -743,6 +783,8 @@ $("startBtn").addEventListener("click", resetGame);
 $("restartBtn").addEventListener("click", resetGame);
 $("loginBtn").addEventListener("click", signIn);
 $("refreshBtn").addEventListener("click", refreshBalance);
+document.querySelectorAll("[data-tab]").forEach((b) => b.addEventListener("click", () => showTab(b.dataset.tab)));
+document.querySelectorAll("[data-sort]").forEach((b) => b.addEventListener("click", () => { boardSort = b.dataset.sort; loadBoard(); }));
 document.querySelectorAll(".claim").forEach((b) => b.addEventListener("click", claim));
 
 document.documentElement.lang = lang;

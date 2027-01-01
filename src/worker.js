@@ -1,4 +1,5 @@
 import { verifySiweMessage } from "@worldcoin/minikit-js/siwe";
+import { leaderboard, worldUsername } from "./leaderboard.js";
 import { DAILY_POINT_CAP, maxPlausibleCoins } from "./shared/rules.js";
 import { availableCoins, isHuman, processPayouts, queuePayout, rewardsEnabled, vosBalance, worldChain } from "./rewards.js";
 
@@ -64,6 +65,12 @@ const routes = {
     }
 
     const address = (result.siweMessageData.address || payload.address).toLowerCase();
+    const username = await worldUsername(payload.address);
+    await env.DB.prepare(
+      `INSERT INTO players (address, username, joined_at) VALUES (?1, ?2, ?3)
+       ON CONFLICT(address) DO UPDATE SET username = COALESCE(?2, username)`,
+    ).bind(address, username, now()).run();
+
     const token = randomId() + randomId();
     await env.DB.prepare("INSERT INTO sessions (token_hash, address, expires_at) VALUES (?, ?, ?)")
       .bind(await sha256(token), address, now() + SESSION_SECONDS)
@@ -114,6 +121,11 @@ const routes = {
       .first();
     if (!row) return json({ error: "run_not_found" }, 404);
     return json({ awarded: row.awarded, points: await availableCoins(env, address) });
+  },
+
+  "GET /api/leaderboard": async (req, env) => {
+    const sort = new URL(req.url).searchParams.get("sort") === "total" ? "total" : "best";
+    return json(await leaderboard(env, sort, await currentUser(req, env)));
   },
 
   "GET /api/balance": async (req, env) => {

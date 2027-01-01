@@ -1,7 +1,7 @@
 // Aturan yang dipakai bersama oleh game (browser) dan server (Worker).
 export const LEVEL_SECONDS = 15;
 export const DAILY_POINT_CAP = 500;
-export const COINS_PER_VOS_POINT = 100;
+export const COINS_PER_VOS_POINT = 1000;
 
 export const levelAt = (seconds) => 1 + Math.floor(seconds / LEVEL_SECONDS);
 export const spawnInterval = (level) => Math.max(0.28, 0.85 - (level - 1) * 0.06);
