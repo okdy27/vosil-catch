@@ -1,5 +1,6 @@
 import { verifySiweMessage } from "@worldcoin/minikit-js/siwe";
 import { DAILY_POINT_CAP, maxPlausibleCoins } from "./shared/rules.js";
+import { availableCoins, isHuman, processPayouts, queuePayout, rewardsEnabled, worldChain } from "./rewards.js";
 
 const SESSION_SECONDS = 24 * 60 * 60;
 const NONCE_SECONDS = 5 * 60;
@@ -25,13 +26,6 @@ async function currentUser(req, env) {
     .bind(await sha256(token), now())
     .first();
   return row?.address ?? null;
-}
-
-async function balance(env, address) {
-  const row = await env.DB.prepare("SELECT COALESCE(SUM(awarded), 0) AS total FROM runs WHERE address = ?")
-    .bind(address)
-    .first();
-  return row.total;
 }
 
 const routes = {
@@ -70,7 +64,7 @@ const routes = {
     await env.DB.prepare("INSERT INTO sessions (token_hash, address, expires_at) VALUES (?, ?, ?)")
       .bind(await sha256(token), address, now() + SESSION_SECONDS)
       .run();
-    return json({ points: await balance(env, address) }, 200, {
+    return json({ points: await availableCoins(env, address), rewards: rewardsEnabled(env) }, 200, {
       "Set-Cookie": `session=${token}; HttpOnly; Secure; SameSite=Lax; Path=/api; Max-Age=${SESSION_SECONDS}`,
     });
   },
@@ -115,11 +109,26 @@ const routes = {
       .bind(coins, now(), DAILY_POINT_CAP, address, dayStart, String(runId))
       .first();
     if (!row) return json({ error: "run_not_found" }, 404);
-    return json({ awarded: row.awarded, points: await balance(env, address) });
+    return json({ awarded: row.awarded, points: await availableCoins(env, address) });
+  },
+
+  "POST /api/claim": async (req, env) => {
+    const address = await currentUser(req, env);
+    if (!address) return json({ error: "unauthorized" }, 401);
+    if (!rewardsEnabled(env)) return json({ error: "rewards_disabled" }, 403);
+    // Hanya wallet yang terverifikasi Orb (satu orang, satu wallet).
+    if (!(await isHuman(env, address))) return json({ error: "not_verified" }, 403);
+    const payout = await queuePayout(env, address);
+    if (!payout) return json({ error: "nothing_or_budget" }, 409);
+    return json({ coins: payout.coins, points: await availableCoins(env, address) });
   },
 };
 
 export default {
+  async scheduled(event, env) {
+    if (rewardsEnabled(env)) await processPayouts(env, worldChain(env));
+  },
+
   async fetch(request, env) {
     const { pathname } = new URL(request.url);
     const handler = routes[`${request.method} ${pathname}`];

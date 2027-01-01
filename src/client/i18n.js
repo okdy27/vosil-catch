@@ -8,7 +8,9 @@ const dict = {
     saving: "Menyimpan skor…", saved: "+{awarded} coin tercatat. Total: {points} Poin VOS.",
     failed: "Skor gagal disimpan.", guestNote: "Mode tamu: skor tidak disimpan di server.",
     loggedIn: "Halo, {name}! Total: {points} Poin VOS.", loginFailed: "Gagal masuk. Coba lagi.",
-    notice: "Poin VOS hanya poin dalam game, belum merupakan token dan tidak punya nilai uang.",
+    notice: "Poin dapat diklaim menjadi VOS oleh wallet terverifikasi Orb, selama anggaran masih ada.",
+    claim: "Klaim {amount} VOS", claimed: "{amount} VOS masuk antrean kirim. Biasanya tiba dalam beberapa menit.",
+    notVerified: "Klaim hanya untuk wallet yang terverifikasi Orb.", claimFailed: "Klaim belum bisa diproses (saldo atau anggaran hari ini).",
     spilled: "TUMPAH", privacy: "Privasi", terms: "Ketentuan",
   },
   en: {
@@ -20,7 +22,9 @@ const dict = {
     saving: "Saving score…", saved: "+{awarded} coins recorded. Total: {points} VOS Points.",
     failed: "Could not save your score.", guestNote: "Guest mode: scores are not saved.",
     loggedIn: "Hi, {name}! Total: {points} VOS Points.", loginFailed: "Sign-in failed. Try again.",
-    notice: "VOS Points are in-game points only. They are not a token and have no monetary value.",
+    notice: "Orb-verified wallets can claim points as VOS while the reward budget lasts.",
+    claim: "Claim {amount} VOS", claimed: "{amount} VOS queued. It usually arrives within a few minutes.",
+    notVerified: "Claiming requires an Orb-verified wallet.", claimFailed: "Claim unavailable (balance or today's budget).",
     spilled: "SPILLED", privacy: "Privacy", terms: "Terms",
   },
 };

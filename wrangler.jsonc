@@ -8,7 +8,14 @@
   "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": ["/api/*"] },
   "build": { "command": "npm run build", "watch_dir": ["src/client", "src/shared"] },
   // App ID dari https://developer.world.org (bukan rahasia)
-  "vars": { "APP_ID": "" },
+  "vars": {
+    "APP_ID": "",
+    "REWARDS_ENABLED": "false", // ubah ke "true" setelah hot wallet siap
+    "TOKEN_ADDRESS": "0x37187dbEBC6778EA23ba9d37eB0Aac8990504544",
+    "DAILY_BUDGET_VOS": "5000",
+    "TOTAL_BUDGET_VOS": "1000000"
+  },
+  "triggers": { "crons": ["* * * * *"] },
   "d1_databases": [
     {
       "binding": "DB",

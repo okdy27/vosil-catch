@@ -82,6 +82,36 @@ const state = {
 let signedIn = false;
 let runId = null;
 let starting = false;
+let rewards = false;
+let balanceCoins = 0;
+
+function setBalance(coins) {
+  balanceCoins = coins;
+  for (const btn of document.querySelectorAll(".claim")) {
+    btn.hidden = !(signedIn && rewards);
+    btn.disabled = balanceCoins < COINS_PER_VOS_POINT;
+    btn.textContent = t("claim", { amount: Math.floor(balanceCoins / COINS_PER_VOS_POINT) });
+  }
+}
+
+async function claim() {
+  const buttons = document.querySelectorAll(".claim");
+  buttons.forEach((b) => (b.disabled = true));
+  const show = (text) => { $("saveStatus").textContent = $("loginStatus").textContent = text; };
+  try {
+    const res = await fetch("/api/claim", { method: "POST" });
+    const data = await res.json();
+    if (res.ok) {
+      setBalance(data.points);
+      show(t("claimed", { amount: data.coins / COINS_PER_VOS_POINT }));
+      return;
+    }
+    show(t(data.error === "not_verified" ? "notVerified" : "claimFailed"));
+  } catch {
+    show(t("claimFailed"));
+  }
+  setBalance(balanceCoins);
+}
 
 function updateHud() {
   $("coinHud").textContent = state.coins;
@@ -135,6 +165,7 @@ async function finishGame() {
   try {
     const result = await api("/api/run/finish", { runId, coins: state.coins, playSeconds: state.elapsed });
     status.textContent = t("saved", { awarded: result.awarded, points: (result.points / COINS_PER_VOS_POINT).toFixed(2) });
+    setBalance(result.points);
   } catch {
     status.textContent = t("failed");
   }
@@ -146,8 +177,11 @@ async function signIn() {
   try {
     const { nonce } = await api("/api/nonce");
     const result = await MiniKit.walletAuth({ nonce, statement: "Sign in to VOSIL Catch" });
-    const { points } = await api("/api/login", { payload: result.data, nonce });
+    const login = await api("/api/login", { payload: result.data, nonce });
+    const { points } = login;
     signedIn = true;
+    rewards = login.rewards;
+    setBalance(points);
     $("loginStatus").textContent = t("loggedIn", {
       name: MiniKit.user?.username || "player",
       points: (points / COINS_PER_VOS_POINT).toFixed(2),
@@ -642,12 +676,26 @@ function pointerToCanvasX(clientX) {
   return (clientX - rect.left - offset) / scale;
 }
 
-function onPointer(e) {
-  if (!state.running || state.paused) return;
-  state.basket.targetX = pointerToCanvasX(e.clientX);
-}
-canvas.addEventListener("pointermove", onPointer);
-canvas.addEventListener("pointerdown", onPointer);
+// Sentuhan: geser relatif. Tempel jempol di mana saja, keranjang bergerak sejauh geseran jempol.
+const DRAG_SPEED = 1.4;
+let drag = null;
+canvas.addEventListener("pointerdown", (e) => {
+  if (!state.running || state.paused || drag) return;
+  drag = { id: e.pointerId, lastX: pointerToCanvasX(e.clientX) };
+  canvas.setPointerCapture(e.pointerId);
+});
+canvas.addEventListener("pointermove", (e) => {
+  if (!state.running || state.paused || drag?.id !== e.pointerId) return;
+  const x = pointerToCanvasX(e.clientX);
+  const half = state.basket.w / 2 + 6;
+  // Dihitung dari gerakan terakhir, jadi di tepi layar tidak ada jeda saat berbalik arah.
+  state.basket.targetX = Math.max(half, Math.min(canvas.width - half, state.basket.targetX + (x - drag.lastX) * DRAG_SPEED));
+  drag.lastX = x;
+});
+const endDrag = (e) => { if (drag?.id === e.pointerId) drag = null; };
+canvas.addEventListener("pointerup", endDrag);
+canvas.addEventListener("pointercancel", endDrag);
+canvas.addEventListener("lostpointercapture", endDrag);
 
 function onKey(e, pressed) {
   const key = e.key.toLowerCase();
@@ -673,6 +721,7 @@ $("soundBtn").addEventListener("click", () => {
 $("startBtn").addEventListener("click", resetGame);
 $("restartBtn").addEventListener("click", resetGame);
 $("loginBtn").addEventListener("click", signIn);
+document.querySelectorAll(".claim").forEach((b) => b.addEventListener("click", claim));
 
 document.documentElement.lang = lang;
 for (const el of document.querySelectorAll("[data-i18n]")) el.textContent = t(el.dataset.i18n);
