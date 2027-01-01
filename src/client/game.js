@@ -127,7 +127,17 @@ async function resetGame() {
   runId = null;
   resetMusic();
   if (signedIn) {
-    try { ({ runId } = await api("/api/run/start", {})); } catch {}
+    try {
+      ({ runId } = await api("/api/run/start", {}));
+    } catch (err) {
+      if (err.message.includes("no_tickets")) {
+        starting = false;
+        showTab("exchange");
+        $("ticketStatus").textContent = t("noTickets");
+        return;
+      }
+    }
+    loadTickets();
   }
   Object.assign(state, {
     running: true, paused: false, coins: 0, hp: 100, elapsed: 0, level: 1,
@@ -188,15 +198,66 @@ async function loadBoard() {
   }
 }
 
+// ---------- Tiket ----------
+const PENDING_KEY = "vosil_pending_ticket";
+const store = (value) => { try { value ? localStorage.setItem(PENDING_KEY, value) : localStorage.removeItem(PENDING_KEY); } catch {} };
+
+async function loadTickets() {
+  try {
+    const data = await api("/api/tickets");
+    $("ticketBox").hidden = !data.enabled;
+    $("quota").textContent = data.enabled ? t("quota", { free: data.freeLeft, tickets: data.tickets }) : "";
+    if (data.enabled) $("buyBtn").textContent = t("buy", { plays: data.plays, price: data.price });
+  } catch {}
+}
+
+// Menunggu pembayaran masuk blockchain. Disimpan dulu, agar tidak hilang bila app ditutup.
+async function confirmTicket(userOpHash) {
+  const status = $("ticketStatus");
+  status.textContent = t("paying");
+  for (let i = 0; i < 20; i++) {
+    try {
+      const data = await api("/api/tickets/confirm", { userOpHash });
+      if (!data.pending) {
+        store(null);
+        status.textContent = t("bought");
+        loadTickets();
+        refreshBalance();
+        return;
+      }
+    } catch (err) {
+      if (err.message.startsWith("422")) store(null);
+    }
+    await new Promise((done) => setTimeout(done, 3000));
+  }
+  status.textContent = t("payPending");
+}
+
+async function buyTickets() {
+  const button = $("buyBtn");
+  button.disabled = true;
+  try {
+    const order = await api("/api/tickets/order");
+    const result = await MiniKit.sendTransaction({ chainId: 480, transactions: [{ to: order.token, data: order.data }] });
+    const { userOpHash } = result.data;
+    store(userOpHash);
+    await confirmTicket(userOpHash);
+  } catch (err) {
+    $("ticketStatus").textContent = `${t("payFailed")} [${String(err?.code || err?.message || err).slice(0, 120)}]`;
+  }
+  button.disabled = false;
+}
+
 // ---------- Penukaran ----------
 async function loadExchange(keepStatus) {
   const status = $("exStatus");
-  if (!keepStatus) status.textContent = "";
+  if (!keepStatus) status.textContent = $("ticketStatus").textContent = "";
   $("exContent").hidden = !signedIn;
   if (!signedIn) {
     status.textContent = t("connectFirst");
     return;
   }
+  loadTickets();
   try {
     const data = await api("/api/exchange");
     rewards = data.rewards;
@@ -259,6 +320,10 @@ function applyLogin(login) {
   });
   $("loginBtn").hidden = true;
   $("startBtn").textContent = t("play");
+  loadTickets();
+  let pending = null;
+  try { pending = localStorage.getItem(PENDING_KEY); } catch {}
+  if (pending) confirmTicket(pending);
 }
 
 // Login tersimpan 30 hari, jadi tidak perlu menghubungkan wallet setiap masuk.
@@ -1027,6 +1092,7 @@ $("restartBtn").addEventListener("click", resetGame);
 $("loginBtn").addEventListener("click", signIn);
 $("refreshBtn").addEventListener("click", refreshBalance);
 document.querySelectorAll("[data-tab]").forEach((b) => b.addEventListener("click", () => showTab(b.dataset.tab)));
+$("buyBtn").addEventListener("click", buyTickets);
 $("nickBtn").addEventListener("click", saveNickname);
 document.querySelectorAll(".claim").forEach((b) => b.addEventListener("click", claim));
 

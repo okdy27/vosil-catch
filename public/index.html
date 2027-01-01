@@ -57,6 +57,7 @@
           <span data-i18n="wallet"></span>: <strong id="walletBalance">…</strong>
           <button id="refreshBtn" type="button" aria-label="Refresh">↻</button>
         </div>
+        <div class="status" id="quota"></div>
         <button class="primary" id="startBtn" type="button" data-i18n="play"></button>
         <p class="small" data-i18n="notice"></p>
         <p class="small"><a href="/privacy.html" data-i18n="privacy"></a> · <a href="/terms.html" data-i18n="terms"></a></p>
@@ -93,6 +94,11 @@
         <progress id="exProgress" max="1000" value="0"></progress>
         <p id="exNeed"></p>
         <button class="claim primary" type="button" hidden></button>
+        <div id="ticketBox" class="exchange-content" hidden>
+          <h2 data-i18n="ticketTitle"></h2>
+          <button class="primary" id="buyBtn" type="button"></button>
+        </div>
+        <div class="status" id="ticketStatus"></div>
         <h2 data-i18n="history"></h2>
         <ul id="exHistory"></ul>
       </div>

@@ -1,0 +1,55 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync, readdirSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
+import { encodeAbiParameters, keccak256, toHex } from "viem";
+import { startRun, quota, confirmPurchase } from "../src/tickets.js";
+
+const player = "0x" + "11".repeat(20);
+const wallet = "0x" + "22".repeat(20);
+const token = "0x" + "33".repeat(20);
+const topic = (a) => "0x" + "0".repeat(24) + a.slice(2);
+
+function setup() {
+  const db = new DatabaseSync(":memory:");
+  for (const f of readdirSync("migrations").sort()) db.exec(readFileSync(`migrations/${f}`, "utf8"));
+  const DB = { prepare(sql) {
+    let args = [];
+    const api = { bind: (...a) => ((args = a), api), first: async () => db.prepare(sql).get(...args) ?? null,
+      run: async () => db.prepare(sql).run(...args) };
+    return api;
+  } };
+  return { DB, TICKETS_ENABLED: "true", TICKET_WALLET: wallet, TOKEN_ADDRESS: token, FREE_PLAYS: "3", TICKET_PLAYS: "5" };
+}
+
+const chain = (to, value = 10n) => ({
+  txHash: async () => "0x" + "ab".repeat(32),
+  order: async () => ({ amount: "10" }),
+  receipt: async () => ({ status: "success", logs: [{
+    address: token,
+    topics: [keccak256(toHex("Transfer(address,address,uint256)")), topic(player), topic(to)],
+    data: encodeAbiParameters([{ type: "uint256" }], [value]),
+  }] }),
+});
+
+test("3 gratis, lalu tiket, satu pembayaran hanya sekali", async () => {
+  const env = setup();
+  for (let i = 0; i < 3; i++) assert.equal((await startRun(env, `f${i}`, player)).paid, 0);
+  assert.equal(await startRun(env, "x", player), null);
+  await confirmPurchase(env, player, "0x1", chain(wallet));
+  await confirmPurchase(env, player, "0x1", chain(wallet));
+  assert.deepEqual(await quota(env, player), { freeLeft: 0, tickets: 5 });
+  for (let i = 0; i < 5; i++) assert.equal((await startRun(env, `p${i}`, player)).paid, 1);
+  assert.equal(await startRun(env, "y", player), null);
+});
+
+test("pembayaran ke dompet lain atau jumlah salah ditolak", async () => {
+  const env = setup();
+  assert.equal((await confirmPurchase(env, player, "0x1", chain(token))).error, "payment_not_found");
+  assert.equal((await confirmPurchase(env, player, "0x1", chain(wallet, 9n))).error, "payment_not_found");
+});
+
+test("saat tiket mati, permainan tidak dibatasi", async () => {
+  const env = { ...setup(), TICKETS_ENABLED: "false" };
+  for (let i = 0; i < 6; i++) assert.ok(await startRun(env, `r${i}`, player));
+});

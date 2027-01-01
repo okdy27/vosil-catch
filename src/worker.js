@@ -1,6 +1,7 @@
 import { verifySiweMessage } from "@worldcoin/minikit-js/siwe";
 import { leaderboard, worldUsername } from "./leaderboard.js";
 import { cleanNickname } from "./shared/rules.js";
+import { chainLookup, confirmPurchase, purchaseOrder, quota, startRun, ticketsEnabled } from "./tickets.js";
 import { DAILY_POINT_CAP, maxPlausibleCoins } from "./shared/rules.js";
 import { availableCoins, isHuman, processPayouts, queuePayout, rewardsEnabled, vosBalance, worldChain } from "./rewards.js";
 
@@ -88,9 +89,7 @@ const routes = {
     const address = await currentUser(req, env);
     if (!address) return json({ error: "unauthorized" }, 401);
     const runId = randomId();
-    await env.DB.prepare("INSERT INTO runs (id, address, started_at) VALUES (?, ?, ?)")
-      .bind(runId, address, now())
-      .run();
+    if (!(await startRun(env, runId, address))) return json({ error: "no_tickets" }, 402);
     return json({ runId });
   },
 
@@ -142,6 +141,29 @@ const routes = {
   },
 
   "GET /api/leaderboard": async (req, env) => json(await leaderboard(env, await currentUser(req, env))),
+
+  "GET /api/tickets": async (req, env) => {
+    const address = await currentUser(req, env);
+    if (!address) return json({ error: "unauthorized" }, 401);
+    if (!ticketsEnabled(env)) return json({ enabled: false });
+    return json({ enabled: true, price: env.TICKET_PRICE_VOS, plays: env.TICKET_PLAYS, ...(await quota(env, address)) });
+  },
+
+  "GET /api/tickets/order": async (req, env) => {
+    if (!(await currentUser(req, env))) return json({ error: "unauthorized" }, 401);
+    if (!ticketsEnabled(env)) return json({ error: "tickets_disabled" }, 403);
+    return json(await purchaseOrder(env));
+  },
+
+  "POST /api/tickets/confirm": async (req, env) => {
+    const address = await currentUser(req, env);
+    if (!address) return json({ error: "unauthorized" }, 401);
+    if (!ticketsEnabled(env)) return json({ error: "tickets_disabled" }, 403);
+    const { userOpHash } = await req.json();
+    if (!/^0x[0-9a-fA-F]{64}$/.test(userOpHash)) return json({ error: "bad_hash" }, 400);
+    const result = await confirmPurchase(env, address, userOpHash, chainLookup(env));
+    return json(result, result.error ? 422 : 200);
+  },
 
   "POST /api/nickname": async (req, env) => {
     const address = await currentUser(req, env);

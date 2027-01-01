@@ -13,7 +13,12 @@
     "REWARDS_ENABLED": "false", // ubah ke "true" setelah hot wallet siap
     "TOKEN_ADDRESS": "0x37187dbEBC6778EA23ba9d37eB0Aac8990504544",
     "DAILY_BUDGET_VOS": "5000",
-    "TOTAL_BUDGET_VOS": "1000000"
+    "TOTAL_BUDGET_VOS": "1000000",
+    "TICKETS_ENABLED": "false", // ubah ke "true" setelah siap
+    "TICKET_WALLET": "",        // ALAMAT dompet hadiah (bukan private key)
+    "TICKET_PRICE_VOS": "10",
+    "TICKET_PLAYS": "5",
+    "FREE_PLAYS": "3"
   },
   "triggers": { "crons": ["* * * * *"] },
   "d1_databases": [
