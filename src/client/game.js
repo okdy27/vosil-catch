@@ -140,7 +140,10 @@ async function api(path, body) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
-  if (!res.ok) throw new Error(`${path} ${res.status}`);
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error([res.status, data.error, data.detail].filter(Boolean).join(" "));
+  }
   return res.json();
 }
 
@@ -186,9 +189,12 @@ async function finishGame() {
 // ---------- World App ----------
 async function signIn() {
   $("loginBtn").disabled = true;
+  let step = "nonce"; // ditampilkan jika gagal, untuk mencari penyebab
   try {
     const { nonce } = await api("/api/nonce");
+    step = "wallet";
     const result = await MiniKit.walletAuth({ nonce, statement: "Sign in to VOSIL Catch" });
+    step = "verify";
     const login = await api("/api/login", { payload: result.data, nonce });
     const { points } = login;
     signedIn = true;
@@ -201,8 +207,9 @@ async function signIn() {
     });
     $("loginBtn").hidden = true;
     $("startBtn").textContent = t("play");
-  } catch {
-    $("loginStatus").textContent = t("loginFailed");
+  } catch (err) {
+    const reason = String(err?.code || err?.message || err).slice(0, 160);
+    $("loginStatus").textContent = `${t("loginFailed")} [${step}: ${reason}]`;
     $("loginBtn").disabled = false;
   }
 }

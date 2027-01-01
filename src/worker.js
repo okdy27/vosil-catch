@@ -51,12 +51,15 @@ const routes = {
     let result;
     try {
       result = await verifySiweMessage(payload, nonce);
-    } catch {
-      return json({ error: "invalid_signature" }, 401);
+    } catch (err) {
+      console.error("login", err);
+      return json({ error: "invalid_signature", detail: String(err.message).slice(0, 120) }, 401);
     }
     // Tolak tanda tangan yang dibuat untuk domain lain.
-    if (!result.isValid || result.siweMessageData.domain !== new URL(req.url).host) {
-      return json({ error: "invalid_signature" }, 401);
+    if (!result.isValid) return json({ error: "invalid_signature" }, 401);
+    const host = new URL(req.url).host;
+    if (result.siweMessageData.domain !== host) {
+      return json({ error: "domain_mismatch", detail: `${result.siweMessageData.domain} != ${host}` }, 401);
     }
 
     const address = (result.siweMessageData.address || payload.address).toLowerCase();
