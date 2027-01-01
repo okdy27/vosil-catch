@@ -31,12 +31,12 @@ export async function leaderboard(env, me) {
              SUM(r.awarded) - (SELECT COALESCE(SUM(coins), 0) FROM payouts x
                                WHERE x.address = r.address AND x.status != 'failed') AS score
       FROM runs r LEFT JOIN players p ON p.address = r.address
-      WHERE r.finished_at IS NOT NULL
+      WHERE (r.finished_at IS NOT NULL OR r.rounds > 0)
       GROUP BY r.address
     )
     WHERE score > 0`;
   const totals = await env.DB.prepare(
-    "SELECT COUNT(DISTINCT address) AS players, COUNT(*) AS games FROM runs WHERE finished_at IS NOT NULL",
+    "SELECT COUNT(DISTINCT address) AS players, COUNT(*) AS games FROM runs WHERE finished_at IS NOT NULL OR rounds > 0",
   ).first();
   const { results } = await env.DB.prepare(`SELECT * FROM (${ranked}) ORDER BY rank, address LIMIT ${LIMIT}`).all();
   const mine = me && (await env.DB.prepare(`SELECT * FROM (${ranked}) WHERE address = ?`).bind(me).first());

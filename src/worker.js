@@ -2,12 +2,11 @@ import { verifySiweMessage } from "@worldcoin/minikit-js/siwe";
 import { leaderboard, worldUsername } from "./leaderboard.js";
 import { cleanNickname } from "./shared/rules.js";
 import { chainLookup, confirmPurchase, purchaseOrder, quota, startRun, ticketsEnabled } from "./tickets.js";
-import { DAILY_POINT_CAP, maxPlausibleCoins } from "./shared/rules.js";
+import { saveRound } from "./rounds.js";
 import { availableCoins, isHuman, processPayouts, queuePayout, rewardsEnabled, vosBalance, worldChain } from "./rewards.js";
 
 const SESSION_SECONDS = 30 * 24 * 60 * 60;
 const NONCE_SECONDS = 5 * 60;
-const MAX_RUN_SECONDS = 30 * 60;
 
 const sessionCookie = (token) =>
   `session=${token}; HttpOnly; Secure; SameSite=Lax; Path=/api; Max-Age=${SESSION_SECONDS}`;
@@ -93,37 +92,12 @@ const routes = {
     return json({ runId });
   },
 
-  "POST /api/run/finish": async (req, env) => {
+  "POST /api/run/round": async (req, env) => {
     const address = await currentUser(req, env);
     if (!address) return json({ error: "unauthorized" }, 401);
-
-    const { runId, coins, playSeconds } = await req.json();
-    const run = await env.DB.prepare("SELECT started_at FROM runs WHERE id = ? AND address = ? AND finished_at IS NULL")
-      .bind(String(runId), address)
-      .first();
-    if (!run) return json({ error: "run_not_found" }, 404);
-
-    const wallSeconds = now() - run.started_at;
-    const valid =
-      Number.isInteger(coins) && coins >= 0 &&
-      Number.isFinite(playSeconds) && playSeconds >= 0 &&
-      playSeconds <= Math.min(wallSeconds + 3, MAX_RUN_SECONDS) &&
-      coins <= maxPlausibleCoins(playSeconds);
-    if (!valid) return json({ error: "rejected" }, 422);
-
-    // Satu pernyataan SQL agar batas harian tidak bisa ditembus lewat request bersamaan.
-    const dayStart = now() - (now() % 86400);
-    const row = await env.DB.prepare(
-      `UPDATE runs SET coins = ?1, finished_at = ?2,
-         awarded = MIN(?1, MAX(0, ?3 - (SELECT COALESCE(SUM(awarded), 0) FROM runs
-                                        WHERE address = ?4 AND finished_at >= ?5)))
-       WHERE id = ?6 AND finished_at IS NULL
-       RETURNING awarded`,
-    )
-      .bind(coins, now(), DAILY_POINT_CAP, address, dayStart, String(runId))
-      .first();
-    if (!row) return json({ error: "run_not_found" }, 404);
-    return json({ awarded: row.awarded, points: await availableCoins(env, address) });
+    const result = await saveRound(env, address, await req.json());
+    if (result.error) return json({ error: result.error }, result.status);
+    return json({ added: result.added, points: await availableCoins(env, address) });
   },
 
   "GET /api/me": async (req, env) => {

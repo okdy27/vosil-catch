@@ -1,12 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { leaderboard } from "../src/leaderboard.js";
 
 test("peringkat memakai coin yang belum ditukar", async () => {
   const db = new DatabaseSync(":memory:");
-  for (const f of ["0001_init.sql", "0002_payouts.sql", "0003_players.sql", "0004_nickname.sql"]) db.exec(readFileSync(`migrations/${f}`, "utf8"));
+  for (const f of readdirSync("migrations").sort()) db.exec(readFileSync(`migrations/${f}`, "utf8"));
   const add = db.prepare("INSERT INTO runs (id, address, started_at, finished_at, coins, awarded) VALUES (?, ?, 0, 1, ?, ?)");
   add.run("1", "a", 1500, 1500); add.run("2", "b", 400, 400); add.run("3", "b", 300, 300);
   db.exec("INSERT INTO players (address, username, joined_at) VALUES ('a', 'alice', 0)");

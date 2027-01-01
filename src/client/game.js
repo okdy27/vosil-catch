@@ -1,5 +1,5 @@
 import { MiniKit } from "@worldcoin/minikit-js";
-import { levelAt, spawnInterval, COINS_PER_VOS_POINT } from "../shared/rules.js";
+import { spawnInterval, ROUND_SECONDS, MAX_ROUNDS, COINS_PER_VOS_POINT } from "../shared/rules.js";
 import { t, lang } from "./i18n.js";
 import { unlockAudio, toggleSound, playTone, jingle, playBoom, musicTick, stopMusic, resetMusic, playZap } from "./audio.js";
 
@@ -141,20 +141,68 @@ async function resetGame() {
   }
   Object.assign(state, {
     running: true, paused: false, coins: 0, hp: 100, elapsed: 0, level: 1,
-    spawnTimer: 0, twin: 0, shrink: 0, zap: 0, shake: 0, flashAlpha: 0, items: [], fx: [], particles: [], popups: [],
+    spawnTimer: 0, twin: 0, shrink: 0, zap: 0, banked: 0, countdown: COUNTDOWN, timeLeft: ROUND_SECONDS, shake: 0, flashAlpha: 0, items: [], fx: [], particles: [], popups: [],
   });
   state.basket.x = state.basket.targetX = canvas.width / 2;
   $("pauseBtn").textContent = t("pause");
   $("startOverlay").classList.add("hidden");
   $("gameOverOverlay").classList.add("hidden");
+  reports = Promise.resolve();
+  recorded = 0;
   updateHud();
   starting = false;
 }
 
+// ---------- Ronde ----------
+const COUNTDOWN = 3;
+let reports = Promise.resolve(); // hasil ronde dikirim berurutan
+let recorded = 0; // coin permainan ini yang sudah masuk saldo
+let lastRoundCoins = 0;
+
+// Kirim hasil satu ronde. Dicoba 3 kali bila sinyal putus.
+function sendRound(final) {
+  if (!runId) return Promise.resolve(false);
+  const body = {
+    runId, round: state.level, coins: state.coins, final,
+    seconds: final ? ROUND_SECONDS - Math.max(0, state.timeLeft) : ROUND_SECONDS,
+  };
+  reports = reports.then(async () => {
+    for (let i = 0; i < 3; i++) {
+      try {
+        const result = await api("/api/run/round", body);
+        recorded += result.added;
+        setBalance(result.points);
+        return true;
+      } catch (err) {
+        if (err.message.startsWith("4")) break;
+        await new Promise((done) => setTimeout(done, 1500));
+      }
+    }
+    return false;
+  });
+  return reports;
+}
+
+function endRound() {
+  sendRound(false);
+  lastRoundCoins = state.coins;
+  state.banked += state.coins;
+  state.coins = 0;
+  state.level = Math.min(MAX_ROUNDS, state.level + 1);
+  state.timeLeft = ROUND_SECONDS;
+  state.countdown = COUNTDOWN + 2; // 2 detik ucapan selamat, lalu 3, 2, 1
+  state.items = [];
+  state.twin = state.shrink = 0;
+  jingle([523, 659, 784, 1047, 1319]);
+  updateHud();
+}
+
 async function finishGame() {
   state.keys.left = state.keys.right = false;
-  $("finalCoins").textContent = state.coins;
-  $("finalVos").textContent = (state.coins / COINS_PER_VOS_POINT).toFixed(3);
+  const total = state.banked + state.coins;
+  $("finalCoins").textContent = total;
+  $("finalRound").textContent = state.level;
+  $("finalVos").textContent = (total / COINS_PER_VOS_POINT).toFixed(3);
   $("gameOverOverlay").classList.remove("hidden");
   const status = $("saveStatus");
   if (!runId) {
@@ -162,13 +210,43 @@ async function finishGame() {
     return;
   }
   status.textContent = t("saving");
-  try {
-    const result = await api("/api/run/finish", { runId, coins: state.coins, playSeconds: state.elapsed });
-    status.textContent = t("saved", { awarded: result.awarded, points: result.points.toLocaleString(lang) });
-    if (result.awarded < state.coins) status.textContent += " " + t("capped");
-    setBalance(result.points);
-  } catch {
+  if (!(await sendRound(true))) {
     status.textContent = t("failed");
+    return;
+  }
+  status.textContent = t("saved", { awarded: recorded, points: balanceCoins.toLocaleString(lang) });
+  if (recorded < total) status.textContent += " " + t("capped");
+}
+
+// Angka waktu, hitung mundur, dan ucapan selamat digambar di layar.
+function drawRound() {
+  if (!state.running) return;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  if (state.countdown <= 0) {
+    const seconds = Math.ceil(state.timeLeft);
+    ctx.fillStyle = seconds <= 10 ? "#F87171" : "#E2E8F0";
+    ctx.font = "800 26px system-ui, sans-serif";
+    ctx.fillText(`⏱ ${seconds}`, canvas.width / 2, 28);
+    if (state.timeLeft > ROUND_SECONDS - 0.8) {
+      ctx.fillStyle = "#4ADE80";
+      ctx.font = "900 56px system-ui, sans-serif";
+      ctx.fillText(t("go"), canvas.width / 2, canvas.height * 0.4);
+    }
+  } else if (state.countdown > COUNTDOWN) {
+    ctx.fillStyle = "#FDE047";
+    ctx.font = "900 34px system-ui, sans-serif";
+    ctx.fillText(t("roundDone", { round: state.level - 1 }), canvas.width / 2, canvas.height * 0.36);
+    ctx.fillStyle = "#FFFFFF";
+    ctx.font = "700 24px system-ui, sans-serif";
+    ctx.fillText(`+${lastRoundCoins} coin`, canvas.width / 2, canvas.height * 0.36 + 44);
+  } else {
+    ctx.fillStyle = "#A5F3FC";
+    ctx.font = "800 28px system-ui, sans-serif";
+    ctx.fillText(`${t("level")} ${state.level}`, canvas.width / 2, canvas.height * 0.3);
+    ctx.fillStyle = "#FFFFFF";
+    ctx.font = "900 110px system-ui, sans-serif";
+    ctx.fillText(Math.ceil(state.countdown), canvas.width / 2, canvas.height * 0.45);
   }
 }
 
@@ -215,6 +293,9 @@ async function recoverTicket() {
 async function loadTickets() {
   try {
     const data = await api("/api/tickets");
+    // Sisa permainan (gratis + tiket) selalu tampil di sebelah tombol suara.
+    $("ticketChip").hidden = !data.enabled;
+    if (data.enabled) $("ticketCount").textContent = data.freeLeft + data.tickets;
     $("ticketBox").hidden = !data.enabled;
     $("quota").textContent = data.enabled ? t("quota", { free: data.freeLeft, tickets: data.tickets }) : "";
     if (data.enabled) $("buyBtn").textContent = t("buy", { plays: data.plays, price: data.price });
@@ -331,6 +412,7 @@ async function saveNickname() {
 }
 
 function showTab(name) {
+  document.querySelector(".app").dataset.page = name; // latar berbeda tiap halaman
   if (name !== "play") setPaused(true);
   $("board").hidden = name !== "board";
   $("exchange").hidden = name !== "exchange";
@@ -418,7 +500,7 @@ function spawnParticles(x, y, color, count = 12, speed = 180) {
 }
 
 function spawnItem() {
-  const speedScale = 1 + (state.level - 1) * 0.16;
+  const speedScale = 1 + (state.level - 1) * 0.22;
   const baseSpeed = (115 + Math.random() * 65) * speedScale;
   const roll = Math.random();
 
@@ -872,16 +954,19 @@ function update(dt) {
   updateEffects(dt);
   if (!state.running) return;
 
-  state.elapsed += dt;
-  const level = levelAt(state.elapsed);
-  if (level > state.level) {
-    spawnPopup(`LEVEL ${level}!`, canvas.width / 2, canvas.height / 3, "#FDE047");
-    jingle([523, 659, 784, 1047]);
+  musicTick(state.level);
+  // Hitung mundur 3, 2, 1 sebelum tiap ronde. Keranjang sudah bisa digeser.
+  const counting = state.countdown > 0;
+  if (counting) {
+    const before = Math.ceil(state.countdown);
+    state.countdown -= dt;
+    const after = Math.ceil(state.countdown);
+    if (after !== before && before <= 3) playTone(after > 0 ? 660 : 1320, after > 0 ? 0.12 : 0.3, "square", 0.09);
+  } else {
+    state.elapsed += dt;
+    state.timeLeft -= dt;
+    if (state.timeLeft <= 0 && state.hp > 0) endRound();
   }
-  const levelChanged = level !== state.level;
-  state.level = level;
-  if (levelChanged) updateHud(); // angka level langsung berubah
-  musicTick(level);
 
   const moveSpeed = 460;
   if (state.keys.left) state.basket.targetX -= moveSpeed * dt;
@@ -893,8 +978,8 @@ function update(dt) {
   state.basket.targetX = Math.max(halfW, Math.min(canvas.width - halfW, state.basket.targetX));
   state.basket.x += (state.basket.targetX - state.basket.x) * Math.min(1, dt * 18);
 
-  state.spawnTimer -= dt;
-  if (state.spawnTimer <= 0) {
+  if (state.countdown <= 0) state.spawnTimer -= dt;
+  if (state.countdown <= 0 && state.spawnTimer <= 0) {
     spawnItem();
     state.spawnTimer = spawnInterval(state.level);
   }
@@ -992,8 +1077,8 @@ function update(dt) {
         spawnPopup(spilled > 0 ? `${t("spilled")} -${spilled}!` : "-35 HP!", item.x, item.y - 20, "#FCA5A5");
       }
 
-      if (state.coins > state.best) {
-        state.best = state.coins;
+      if (state.banked + state.coins > state.best) {
+        state.best = state.banked + state.coins;
         saveBest(state.best);
       }
       updateHud();
@@ -1049,6 +1134,8 @@ function render() {
     ctx.fillText(pop.text, pop.x, pop.y);
   }
   ctx.globalAlpha = 1;
+
+  drawRound();
 
   if (state.flashAlpha > 0) {
     ctx.fillStyle = `rgba(${state.flashColor}, ${state.flashAlpha})`;
@@ -1124,6 +1211,7 @@ $("restartBtn").addEventListener("click", resetGame);
 $("loginBtn").addEventListener("click", signIn);
 $("refreshBtn").addEventListener("click", refreshBalance);
 document.querySelectorAll("[data-tab]").forEach((b) => b.addEventListener("click", () => showTab(b.dataset.tab)));
+$("ticketChip").addEventListener("click", () => showTab("exchange"));
 $("buyBtn").addEventListener("click", buyTickets);
 $("checkBtn").addEventListener("click", checkPayment);
 $("payClose").addEventListener("click", () => { $("payOverlay").hidden = true; });

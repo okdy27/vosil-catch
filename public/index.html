@@ -13,6 +13,7 @@
     <div class="topbar">
       <div class="brand"><img src="/icon.png" alt="" /> VOSIL Catch</div>
       <div class="controls">
+        <button id="ticketChip" type="button" hidden>🎟️ <span id="ticketCount">0</span></button>
         <button id="soundBtn" type="button" aria-label="Sound">🔊</button>
         <button id="pauseBtn" type="button" data-i18n="pause"></button>
       </div>
@@ -67,6 +68,7 @@
         <h1 data-i18n="over"></h1>
         <p data-i18n="overSub"></p>
         <div class="claim-box">
+          <div><span data-i18n="level"></span>: <strong id="finalRound">1</strong></div>
           <div><span data-i18n="coins"></span>: <strong id="finalCoins">0</strong></div>
           <div><span data-i18n="points"></span>: <strong id="finalVos" style="color: var(--accent)">0.000</strong></div>
           <div class="status" id="saveStatus"></div>
