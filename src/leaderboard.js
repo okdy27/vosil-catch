@@ -17,7 +17,7 @@ export async function worldUsername(address) {
 }
 
 async function label(row) {
-  if (row.username) return row.username;
+  if (row.nickname || row.username) return row.nickname || row.username;
   const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(row.address));
   return "Player-" + [...new Uint8Array(hash, 0, 3)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
@@ -26,7 +26,7 @@ export async function leaderboard(env, sort, me) {
   // "best" = skor tertinggi dalam satu permainan (adu skill), "total" = jumlah koin tercatat.
   const score = sort === "total" ? "SUM(r.awarded)" : "MAX(r.coins)";
   const ranked = `
-    SELECT r.address, p.username, ${score} AS score,
+    SELECT r.address, p.nickname, p.username, ${score} AS score,
            RANK() OVER (ORDER BY ${score} DESC) AS rank
     FROM runs r LEFT JOIN players p ON p.address = r.address
     WHERE r.finished_at IS NOT NULL

@@ -44,6 +44,11 @@
         <button id="loginBtn" type="button" data-i18n="login" hidden></button>
         <button class="claim" type="button" hidden></button>
         <div class="status" id="loginStatus"></div>
+        <div class="nick" id="nickBox" hidden>
+          <input id="nickInput" type="text" maxlength="16" autocomplete="off" />
+          <button id="nickBtn" type="button" data-i18n="save"></button>
+        </div>
+        <div class="status" id="nickStatus"></div>
         <div class="wallet" id="walletBox" hidden>
           <span data-i18n="wallet"></span>: <strong id="walletBalance">…</strong>
           <button id="refreshBtn" type="button" aria-label="Refresh">↻</button>
@@ -78,9 +83,25 @@
       <div class="status" id="myRank"></div>
       <ol id="boardList"></ol>
     </section>
+    <section class="board" id="exchange" hidden>
+      <div id="exContent" class="exchange-content">
+        <div class="board-stats">
+          <div class="hud-box"><div class="hud-label" data-i18n="coinsReady"></div><div class="hud-value" id="exCoins">0</div></div>
+          <div class="hud-box"><div class="hud-label" data-i18n="canGet"></div><div class="hud-value"><span id="exVos">0</span> VOS</div></div>
+        </div>
+        <p data-i18n="rate"></p>
+        <progress id="exProgress" max="1000" value="0"></progress>
+        <p id="exNeed"></p>
+        <button class="claim primary" type="button" hidden></button>
+        <h2 data-i18n="history"></h2>
+        <ul id="exHistory"></ul>
+      </div>
+      <div class="status" id="exStatus"></div>
+    </section>
     <nav class="tabs">
       <button type="button" class="active" data-tab="play" data-i18n="tabPlay"></button>
       <button type="button" data-tab="board" data-i18n="tabBoard"></button>
+      <button type="button" data-tab="exchange" data-i18n="tabExchange"></button>
     </nav>
   </main>
   <script src="/app.js" defer></script>

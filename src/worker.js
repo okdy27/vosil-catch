@@ -1,5 +1,6 @@
 import { verifySiweMessage } from "@worldcoin/minikit-js/siwe";
 import { leaderboard, worldUsername } from "./leaderboard.js";
+import { cleanNickname } from "./shared/rules.js";
 import { DAILY_POINT_CAP, maxPlausibleCoins } from "./shared/rules.js";
 import { availableCoins, isHuman, processPayouts, queuePayout, rewardsEnabled, vosBalance, worldChain } from "./rewards.js";
 
@@ -75,7 +76,8 @@ const routes = {
     await env.DB.prepare("INSERT INTO sessions (token_hash, address, expires_at) VALUES (?, ?, ?)")
       .bind(await sha256(token), address, now() + SESSION_SECONDS)
       .run();
-    return json({ points: await availableCoins(env, address), rewards: rewardsEnabled(env) }, 200, {
+    const player = await env.DB.prepare("SELECT nickname FROM players WHERE address = ?").bind(address).first();
+    return json({ points: await availableCoins(env, address), rewards: rewardsEnabled(env), nickname: player?.nickname }, 200, {
       "Set-Cookie": `session=${token}; HttpOnly; Secure; SameSite=Lax; Path=/api; Max-Age=${SESSION_SECONDS}`,
     });
   },
@@ -126,6 +128,29 @@ const routes = {
   "GET /api/leaderboard": async (req, env) => {
     const sort = new URL(req.url).searchParams.get("sort") === "total" ? "total" : "best";
     return json(await leaderboard(env, sort, await currentUser(req, env)));
+  },
+
+  "POST /api/nickname": async (req, env) => {
+    const address = await currentUser(req, env);
+    if (!address) return json({ error: "unauthorized" }, 401);
+    const nickname = cleanNickname((await req.json()).nickname);
+    if (!nickname) return json({ error: "nickname_invalid" }, 400);
+    try {
+      await env.DB.prepare("UPDATE players SET nickname = ? WHERE address = ?").bind(nickname, address).run();
+    } catch (err) {
+      if (String(err.message).includes("UNIQUE")) return json({ error: "nickname_taken" }, 409);
+      throw err;
+    }
+    return json({ nickname });
+  },
+
+  "GET /api/exchange": async (req, env) => {
+    const address = await currentUser(req, env);
+    if (!address) return json({ error: "unauthorized" }, 401);
+    const { results } = await env.DB.prepare(
+      "SELECT coins, status, tx_hash, created_at FROM payouts WHERE address = ? ORDER BY id DESC LIMIT 20",
+    ).bind(address).all();
+    return json({ coins: await availableCoins(env, address), rewards: rewardsEnabled(env), history: results });
   },
 
   "GET /api/balance": async (req, env) => {

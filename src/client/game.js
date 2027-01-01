@@ -1,6 +1,7 @@
 import { MiniKit } from "@worldcoin/minikit-js";
 import { levelAt, spawnInterval, COINS_PER_VOS_POINT } from "../shared/rules.js";
 import { t, lang } from "./i18n.js";
+import { unlockAudio, toggleSound, playTone, jingle, playBoom, musicTick } from "./audio.js";
 
 const $ = (id) => document.getElementById(id);
 const canvas = $("gameCanvas");
@@ -12,42 +13,6 @@ function loadBest() {
 }
 function saveBest(value) {
   try { localStorage.setItem(BEST_KEY, String(value)); } catch {}
-}
-
-let audioCtx = null;
-let soundEnabled = true;
-
-function playTone(freq, duration, type = "sine", gainVal = 0.08) {
-  if (!soundEnabled) return;
-  try {
-    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-    const osc = audioCtx.createOscillator();
-    const gain = audioCtx.createGain();
-    osc.type = type;
-    osc.frequency.value = freq;
-    gain.gain.value = gainVal;
-    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
-    osc.connect(gain);
-    gain.connect(audioCtx.destination);
-    osc.start();
-    osc.stop(audioCtx.currentTime + duration);
-  } catch (_) {}
-}
-
-// Suara ledakan dari derau acak.
-function playBoom() {
-  playTone(70, 0.5, "sine", 0.3);
-  if (!soundEnabled || !audioCtx) return;
-  const buffer = audioCtx.createBuffer(1, audioCtx.sampleRate * 0.45, audioCtx.sampleRate);
-  const data = buffer.getChannelData(0);
-  for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / data.length) ** 2;
-  const source = audioCtx.createBufferSource();
-  const filter = audioCtx.createBiquadFilter();
-  filter.type = "lowpass";
-  filter.frequency.value = 900;
-  source.buffer = buffer;
-  source.connect(filter).connect(audioCtx.destination);
-  source.start();
 }
 
 const state = {
@@ -87,6 +52,10 @@ let balanceCoins = 0;
 
 function setBalance(coins) {
   balanceCoins = coins;
+  $("exCoins").textContent = coins.toLocaleString(lang);
+  $("exVos").textContent = Math.floor(coins / COINS_PER_VOS_POINT);
+  $("exProgress").value = coins % COINS_PER_VOS_POINT;
+  $("exNeed").textContent = t("need", { coins: (COINS_PER_VOS_POINT - (coins % COINS_PER_VOS_POINT)).toLocaleString(lang) });
   for (const btn of document.querySelectorAll(".claim")) {
     btn.hidden = !(signedIn && rewards);
     btn.disabled = balanceCoins < COINS_PER_VOS_POINT;
@@ -109,13 +78,14 @@ async function refreshBalance() {
 async function claim() {
   const buttons = document.querySelectorAll(".claim");
   buttons.forEach((b) => (b.disabled = true));
-  const show = (text) => { $("saveStatus").textContent = $("loginStatus").textContent = text; };
+  const show = (text) => { $("saveStatus").textContent = $("loginStatus").textContent = $("exStatus").textContent = text; };
   try {
     const res = await fetch("/api/claim", { method: "POST" });
     const data = await res.json();
     if (res.ok) {
       setBalance(data.points);
       show(t("claimed", { amount: data.coins / COINS_PER_VOS_POINT }));
+      loadExchange(true);
       return;
     }
     show(t(data.error === "not_verified" ? "notVerified" : "claimFailed"));
@@ -148,6 +118,7 @@ async function api(path, body) {
 }
 
 async function resetGame() {
+  unlockAudio(); // harus langsung dari sentuhan pemain
   if (starting) return;
   starting = true;
   runId = null;
@@ -217,13 +188,61 @@ async function loadBoard() {
   }
 }
 
+// ---------- Penukaran ----------
+async function loadExchange(keepStatus) {
+  const status = $("exStatus");
+  if (!keepStatus) status.textContent = "";
+  $("exContent").hidden = !signedIn;
+  if (!signedIn) {
+    status.textContent = t("connectFirst");
+    return;
+  }
+  try {
+    const data = await api("/api/exchange");
+    rewards = data.rewards;
+    setBalance(data.coins);
+    if (!rewards) status.textContent = t("exchangeClosed");
+    const list = $("exHistory");
+    list.textContent = data.history.length ? "" : t("noHistory");
+    for (const p of data.history) {
+      const li = document.createElement("li");
+      const info = document.createElement("span");
+      info.textContent = `${p.coins / COINS_PER_VOS_POINT} VOS · ${new Date(p.created_at * 1000).toLocaleDateString(lang)}`;
+      const state_ = document.createElement(p.tx_hash ? "a" : "span");
+      state_.textContent = t(`status_${p.status}`);
+      if (p.tx_hash) state_.href = `https://worldscan.org/tx/${p.tx_hash}`;
+      li.append(info, state_);
+      list.append(li);
+    }
+  } catch {
+    status.textContent = t("claimFailed");
+  }
+}
+
+async function saveNickname() {
+  const status = $("nickStatus");
+  try {
+    const res = await fetch("/api/nickname", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ nickname: $("nickInput").value }),
+    });
+    const data = await res.json();
+    if (res.ok) $("nickInput").value = data.nickname;
+    status.textContent = t(res.ok ? "nickSaved" : data.error === "nickname_taken" ? "nickTaken" : "nickInvalid");
+  } catch {
+    status.textContent = t("nickInvalid");
+  }
+}
+
 function showTab(name) {
-  const board = name === "board";
-  if (board) setPaused(true);
-  $("board").hidden = !board;
-  for (const el of document.querySelectorAll(".play-view")) el.hidden = board;
+  if (name !== "play") setPaused(true);
+  $("board").hidden = name !== "board";
+  $("exchange").hidden = name !== "exchange";
+  for (const el of document.querySelectorAll(".play-view")) el.hidden = name !== "play";
+  if (name === "exchange") loadExchange();
   for (const b of document.querySelectorAll("[data-tab]")) b.classList.toggle("active", b.dataset.tab === name);
-  if (board) loadBoard();
+  if (name === "board") loadBoard();
 }
 
 // ---------- World App ----------
@@ -241,8 +260,10 @@ async function signIn() {
     rewards = login.rewards;
     setBalance(points);
     refreshBalance();
+    $("nickBox").hidden = false;
+    $("nickInput").value = login.nickname || "";
     $("loginStatus").textContent = t("loggedIn", {
-      name: MiniKit.user?.username || "player",
+      name: login.nickname || MiniKit.user?.username || "player",
       points: (points / COINS_PER_VOS_POINT).toFixed(3),
     });
     $("loginBtn").hidden = true;
@@ -300,6 +321,9 @@ function spawnItem() {
   state.items.push({
     type,
     x,
+    baseX: x,
+    age: 0,
+    zig: type === "bomb" && state.level >= 2 ? Math.min(130, 25 + state.level * 18) * (Math.random() < 0.5 ? -1 : 1) : 0,
     y: -radius - 10,
     vy: baseSpeed,
     radius,
@@ -561,6 +585,10 @@ function drawBackground() {
   }
 }
 
+function gameOverSound() {
+  jingle([392, 330, 262, 196], "sawtooth", 0.07);
+}
+
 function updateEffects(dt) {
   state.basket.bounce = Math.max(0, state.basket.bounce - dt * 1.2);
   for (let i = state.fx.length - 1; i >= 0; i--) {
@@ -599,7 +627,13 @@ function update(dt) {
   if (!state.running) return;
 
   state.elapsed += dt;
-  state.level = levelAt(state.elapsed);
+  const level = levelAt(state.elapsed);
+  if (level > state.level) {
+    spawnPopup(`LEVEL ${level}!`, canvas.width / 2, canvas.height / 3, "#FDE047");
+    jingle([523, 659, 784, 1047]);
+  }
+  state.level = level;
+  musicTick(level);
 
   const moveSpeed = 460;
   if (state.keys.left) state.basket.targetX -= moveSpeed * dt;
@@ -620,6 +654,13 @@ function update(dt) {
     const item = state.items[i];
     item.y += item.vy * dt;
     item.rot += item.vRot * dt;
+    // Mulai level 2 bom bergerak zig-zag, makin lebar tiap level.
+    if (item.type === "bomb" && item.zig) {
+      item.age += dt;
+      const wave = (2 / Math.PI) * Math.asin(Math.sin(item.age * 3.2));
+      const margin = item.radius + 4;
+      item.x = Math.max(margin, Math.min(canvas.width - margin, item.baseX + wave * item.zig));
+    }
 
     const hitX = Math.abs(item.x - b.x) < b.w / 2 + item.radius * 0.65;
     const hitY = Math.abs(item.y - b.y) < b.h / 2 + item.radius * 0.65;
@@ -628,19 +669,19 @@ function update(dt) {
       if (item.type === "coin") {
         state.coins += 1;
         state.basket.bounce = 0.18;
-        playTone(720, 0.09, "triangle", 0.07);
+        jingle([880, 1319], "triangle", 0.1);
         spawnParticles(item.x, item.y, "#38BDF8", 8, 120);
         spawnPopup("+1", item.x, item.y - 16, "#38BDF8");
       } else if (item.type === "gold") {
         state.coins += 5;
         state.basket.bounce = 0.28;
         state.fx.push({ kind: "ring", x: item.x, y: item.y, age: 0, max: 0.35 });
-        playTone(980, 0.14, "sine", 0.09);
+        jingle([784, 988, 1175, 1568], "sine", 0.12);
         spawnParticles(item.x, item.y, "#FBBF24", 14, 170);
         spawnPopup("+5 GOLD", item.x, item.y - 18, "#FBBF24");
       } else if (item.type === "heal") {
         state.hp = Math.min(state.maxHp, state.hp + 20);
-        playTone(540, 0.14, "sine", 0.08);
+        jingle([523, 784], "sine", 0.11);
         spawnParticles(item.x, item.y, "#22C55E", 10, 130);
         spawnPopup("+20 HP", item.x, item.y - 16, "#4ADE80");
       } else if (item.type === "rock") {
@@ -679,6 +720,7 @@ function update(dt) {
 
   if (state.hp <= 0) {
     state.running = false;
+    gameOverSound();
     finishGame();
   }
 }
@@ -768,6 +810,7 @@ window.addEventListener("keyup", (e) => onKey(e, false));
 
 function setPaused(paused) {
   if (!state.running) return;
+  if (!paused) unlockAudio();
   state.paused = paused;
   $("pauseBtn").textContent = t(paused ? "resume" : "pause");
 }
@@ -776,8 +819,7 @@ document.addEventListener("visibilitychange", () => { if (document.hidden) setPa
 
 $("pauseBtn").addEventListener("click", () => setPaused(!state.paused));
 $("soundBtn").addEventListener("click", () => {
-  soundEnabled = !soundEnabled;
-  $("soundBtn").textContent = soundEnabled ? "🔊" : "🔇";
+  $("soundBtn").textContent = toggleSound() ? "🔊" : "🔇";
 });
 $("startBtn").addEventListener("click", resetGame);
 $("restartBtn").addEventListener("click", resetGame);
@@ -785,10 +827,12 @@ $("loginBtn").addEventListener("click", signIn);
 $("refreshBtn").addEventListener("click", refreshBalance);
 document.querySelectorAll("[data-tab]").forEach((b) => b.addEventListener("click", () => showTab(b.dataset.tab)));
 document.querySelectorAll("[data-sort]").forEach((b) => b.addEventListener("click", () => { boardSort = b.dataset.sort; loadBoard(); }));
+$("nickBtn").addEventListener("click", saveNickname);
 document.querySelectorAll(".claim").forEach((b) => b.addEventListener("click", claim));
 
 document.documentElement.lang = lang;
 for (const el of document.querySelectorAll("[data-i18n]")) el.textContent = t(el.dataset.i18n);
+$("nickInput").placeholder = t("nickPlaceholder");
 updateHud();
 requestAnimationFrame(loop);
 initWorld();

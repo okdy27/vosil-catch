@@ -11,3 +11,9 @@ test("batas koin wajar", () => {
   assert.ok(maxPlausibleCoins(10) < 60);
   assert.ok(maxPlausibleCoins(60) > maxPlausibleCoins(10));
 });
+
+test("nama pemain divalidasi", async () => {
+  const { cleanNickname } = await import("../src/shared/rules.js");
+  assert.equal(cleanNickname("  okdy   27 "), "okdy 27");
+  for (const bad of ["ab", "<b>x</b>", "VosilAdmin", "a".repeat(17)]) assert.equal(cleanNickname(bad), null);
+});

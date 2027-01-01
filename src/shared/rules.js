@@ -16,3 +16,11 @@ export function maxPlausibleCoins(seconds) {
   }
   return Math.ceil(spawns * 2.5) + 15;
 }
+
+// Nama pemain: 3-16 huruf, angka, spasi, atau garis bawah. Nama yang terkesan resmi ditolak.
+export function cleanNickname(input) {
+  const name = String(input ?? "").trim().replace(/\s+/g, " ");
+  if (!/^[A-Za-z0-9_ ]{3,16}$/.test(name)) return null;
+  if (/admin|official|moderator|support|^player/i.test(name)) return null;
+  return name;
+}
