@@ -202,6 +202,16 @@ async function loadBoard() {
 const PENDING_KEY = "vosil_pending_ticket";
 const store = (value) => { try { value ? localStorage.setItem(PENDING_KEY, value) : localStorage.removeItem(PENDING_KEY); } catch {} };
 
+// Saat masuk app, pembayaran yang belum tercatat dicari otomatis.
+async function recoverTicket() {
+  let pending = null;
+  try { pending = localStorage.getItem(PENDING_KEY); } catch {}
+  try {
+    if (!(await api("/api/tickets")).enabled) return;
+    await confirmTicket(pending ? { userOpHash: pending } : {}, { silent: true, tries: 1 });
+  } catch {}
+}
+
 async function loadTickets() {
   try {
     const data = await api("/api/tickets");
@@ -211,26 +221,44 @@ async function loadTickets() {
   } catch {}
 }
 
-// Menunggu pembayaran masuk blockchain. Disimpan dulu, agar tidak hilang bila app ditutup.
-async function confirmTicket(userOpHash) {
-  const status = $("ticketStatus");
-  status.textContent = t("paying");
-  for (let i = 0; i < 20; i++) {
+// Animasi transfer: dompet pemain -> blockchain -> dompet game.
+function showPay(stage, text) {
+  const box = $("payOverlay");
+  box.hidden = false;
+  box.dataset.stage = stage; // send | chain | done | wait
+  $("payText").textContent = text;
+  $("payClose").hidden = stage === "send";
+}
+
+let checking = false;
+// Memeriksa pembayaran sampai tiket masuk. Disimpan dulu, agar tidak hilang bila app ditutup.
+async function confirmTicket(body, { silent = false, tries = 20 } = {}) {
+  if (checking) return;
+  checking = true;
+  if (!silent) showPay("chain", t("paying"));
+  let reason = "";
+  for (let i = 0; i < tries; i++) {
     try {
-      const data = await api("/api/tickets/confirm", { userOpHash });
-      if (!data.pending) {
+      const data = await api("/api/tickets/confirm", body);
+      if (data.confirmed) {
         store(null);
-        status.textContent = t("bought");
+        if (data.added || !silent) {
+          showPay("done", data.added ? t("bought", { plays: data.added, tickets: data.tickets }) : t("already", { tickets: data.tickets }));
+        }
         loadTickets();
         refreshBalance();
+        checking = false;
         return;
       }
+      reason = data.reason || "";
     } catch (err) {
-      if (err.message.startsWith("422")) store(null);
+      reason = String(err.message);
+      if (reason.startsWith("422")) break;
     }
-    await new Promise((done) => setTimeout(done, 3000));
+    if (i < tries - 1) await new Promise((done) => setTimeout(done, 3000));
   }
-  status.textContent = t("payPending");
+  checking = false;
+  if (!silent) showPay("wait", `${t("payPending")}${reason ? ` [${reason.slice(0, 100)}]` : ""}`);
 }
 
 async function buyTickets() {
@@ -238,14 +266,20 @@ async function buyTickets() {
   button.disabled = true;
   try {
     const order = await api("/api/tickets/order");
+    showPay("send", t("approve"));
     const result = await MiniKit.sendTransaction({ chainId: 480, transactions: [{ to: order.token, data: order.data }] });
-    const { userOpHash } = result.data;
+    const userOpHash = result.data?.userOpHash;
     store(userOpHash);
-    await confirmTicket(userOpHash);
+    await confirmTicket(userOpHash ? { userOpHash } : {});
   } catch (err) {
-    $("ticketStatus").textContent = `${t("payFailed")} [${String(err?.code || err?.message || err).slice(0, 120)}]`;
+    showPay("wait", `${t("payFailed")} [${String(err?.code || err?.message || err).slice(0, 120)}]`);
   }
   button.disabled = false;
+}
+
+function checkPayment() {
+  const txHash = $("txInput").value.trim().match(/0x[0-9a-fA-F]{64}/)?.[0]; // boleh tempel tautan Worldscan
+  confirmTicket(txHash ? { txHash } : {}, { tries: 2 });
 }
 
 // ---------- Penukaran ----------
@@ -321,9 +355,7 @@ function applyLogin(login) {
   $("loginBtn").hidden = true;
   $("startBtn").textContent = t("play");
   loadTickets();
-  let pending = null;
-  try { pending = localStorage.getItem(PENDING_KEY); } catch {}
-  if (pending) confirmTicket(pending);
+  recoverTicket();
 }
 
 // Login tersimpan 30 hari, jadi tidak perlu menghubungkan wallet setiap masuk.
@@ -1093,12 +1125,15 @@ $("loginBtn").addEventListener("click", signIn);
 $("refreshBtn").addEventListener("click", refreshBalance);
 document.querySelectorAll("[data-tab]").forEach((b) => b.addEventListener("click", () => showTab(b.dataset.tab)));
 $("buyBtn").addEventListener("click", buyTickets);
+$("checkBtn").addEventListener("click", checkPayment);
+$("payClose").addEventListener("click", () => { $("payOverlay").hidden = true; });
 $("nickBtn").addEventListener("click", saveNickname);
 document.querySelectorAll(".claim").forEach((b) => b.addEventListener("click", claim));
 
 document.documentElement.lang = lang;
 for (const el of document.querySelectorAll("[data-i18n]")) el.textContent = t(el.dataset.i18n);
 $("nickInput").placeholder = t("nickPlaceholder");
+$("txInput").placeholder = t("txPlaceholder");
 updateHud();
 requestAnimationFrame(loop);
 initWorld();

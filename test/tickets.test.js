@@ -23,6 +23,7 @@ function setup() {
 }
 
 const chain = (to, value = 10n) => ({
+  transfers: async () => [],
   txHash: async () => "0x" + "ab".repeat(32),
   order: async () => ({ amount: "10" }),
   receipt: async () => ({ status: "success", logs: [{
@@ -36,8 +37,8 @@ test("3 gratis, lalu tiket, satu pembayaran hanya sekali", async () => {
   const env = setup();
   for (let i = 0; i < 3; i++) assert.equal((await startRun(env, `f${i}`, player)).paid, 0);
   assert.equal(await startRun(env, "x", player), null);
-  await confirmPurchase(env, player, "0x1", chain(wallet));
-  await confirmPurchase(env, player, "0x1", chain(wallet));
+  await confirmPurchase(env, player, { txHash: "0x1" }, chain(wallet));
+  await confirmPurchase(env, player, { txHash: "0x1" }, chain(wallet));
   assert.deepEqual(await quota(env, player), { freeLeft: 0, tickets: 5 });
   for (let i = 0; i < 5; i++) assert.equal((await startRun(env, `p${i}`, player)).paid, 1);
   assert.equal(await startRun(env, "y", player), null);
@@ -45,11 +46,22 @@ test("3 gratis, lalu tiket, satu pembayaran hanya sekali", async () => {
 
 test("pembayaran ke dompet lain atau jumlah salah ditolak", async () => {
   const env = setup();
-  assert.equal((await confirmPurchase(env, player, "0x1", chain(token))).error, "payment_not_found");
-  assert.equal((await confirmPurchase(env, player, "0x1", chain(wallet, 9n))).error, "payment_not_found");
+  assert.equal((await confirmPurchase(env, player, { txHash: "0x1" }, chain(token))).error, "payment_not_found");
+  assert.equal((await confirmPurchase(env, player, { txHash: "0x1" }, chain(wallet, 9n))).error, "payment_not_found");
 });
 
 test("saat tiket mati, permainan tidak dibatasi", async () => {
   const env = { ...setup(), TICKETS_ENABLED: "false" };
   for (let i = 0; i < 6; i++) assert.ok(await startRun(env, `r${i}`, player));
+});
+
+test("pembayaran dipulihkan dari riwayat blockchain bila layanan World tidak menjawab", async () => {
+  const env = setup();
+  const log = { address: token, transactionHash: "0x" + "cd".repeat(32), args: { from: player, to: wallet, value: 10n } };
+  const broken = { order: async () => ({ amount: "10" }), txHash: async () => null, receipt: async () => null, transfers: async () => [log] };
+  const first = await confirmPurchase(env, player, { userOpHash: "0x1" }, broken);
+  assert.deepEqual([first.confirmed, first.added, first.tickets], [true, 5, 5]);
+  const again = await confirmPurchase(env, player, {}, broken);
+  assert.equal(again.pending, true);
+  assert.equal((await quota(env, player)).tickets, 5);
 });

@@ -97,6 +97,11 @@
         <div id="ticketBox" class="exchange-content" hidden>
           <h2 data-i18n="ticketTitle"></h2>
           <button class="primary" id="buyBtn" type="button"></button>
+          <p class="small" data-i18n="notArrived"></p>
+          <div class="nick">
+            <input id="txInput" type="text" autocomplete="off" />
+            <button id="checkBtn" type="button" data-i18n="check"></button>
+          </div>
         </div>
         <div class="status" id="ticketStatus"></div>
         <h2 data-i18n="history"></h2>
@@ -109,6 +114,18 @@
       <button type="button" data-tab="board" data-i18n="tabBoard"></button>
       <button type="button" data-tab="exchange" data-i18n="tabExchange"></button>
     </nav>
+    <div class="pay" id="payOverlay" hidden>
+      <div class="pay-route">
+        <div class="pay-node">👛<small data-i18n="myWallet"></small></div>
+        <div class="pay-line"><img src="/coin.png" alt="" /></div>
+        <div class="pay-node chain">⛓️<small>World Chain</small></div>
+        <div class="pay-line"><img src="/coin.png" alt="" /></div>
+        <div class="pay-node game">🎮<small>VOSIL Catch</small></div>
+      </div>
+      <div class="pay-check">✅ 🎟️</div>
+      <p id="payText"></p>
+      <button id="payClose" type="button" data-i18n="close"></button>
+    </div>
   </main>
   <script src="/app.js" defer></script>
 </body>

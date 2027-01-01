@@ -130,3 +130,24 @@ progress { width: 100%; height: 10px; accent-color: var(--accent); }
 #exHistory { list-style: none; display: flex; flex-direction: column; gap: 6px; }
 #exHistory li { display: flex; justify-content: space-between; padding: 10px 12px; background: var(--bg-card); border: 1px solid var(--border); border-radius: 10px; }
 #exHistory a { color: var(--accent); }
+.app { position: relative; }
+.pay { position: absolute; inset: 0; z-index: 10; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 18px; padding: 24px; text-align: center; background: rgba(11, 19, 48, 0.96); }
+.pay-route { display: flex; align-items: center; width: 100%; max-width: 360px; padding-bottom: 20px; }
+.pay-node { position: relative; width: 60px; height: 60px; flex-shrink: 0; display: grid; place-items: center; font-size: 28px;
+  background: var(--bg-elevated); border: 2px solid var(--border); border-radius: 16px; }
+.pay-node small { position: absolute; top: 64px; font-size: 10px; white-space: nowrap; color: var(--text-muted); }
+.pay-line { position: relative; flex: 1; height: 3px; background: var(--border); }
+.pay-line img { position: absolute; top: -12px; left: 0; width: 26px; height: 26px; border-radius: 50%; opacity: 0; box-shadow: 0 0 12px var(--accent); }
+@keyframes fly { from { left: 0; opacity: 1; } to { left: calc(100% - 26px); opacity: 1; } }
+@keyframes pulse { 50% { transform: scale(1.12); border-color: var(--accent); box-shadow: 0 0 18px var(--accent); } }
+@keyframes pop { from { transform: scale(0); } 70% { transform: scale(1.3); } to { transform: scale(1); } }
+.pay[data-stage="send"] .pay-line:nth-child(2) img { animation: fly 1s linear infinite; }
+.pay[data-stage="chain"] .pay-line img { animation: fly 1s linear infinite; }
+.pay[data-stage="chain"] .pay-line:nth-child(4) img { animation-delay: 0.5s; }
+.pay[data-stage="chain"] .chain { animation: pulse 1s infinite; }
+.pay[data-stage="done"] .pay-node { border-color: var(--success); }
+.pay[data-stage="done"] .pay-line { background: var(--success); }
+.pay[data-stage="done"] .game { animation: pulse 0.8s 3; }
+.pay-check { font-size: 44px; visibility: hidden; }
+.pay[data-stage="done"] .pay-check { visibility: visible; animation: pop 0.5s; }

@@ -4,7 +4,8 @@ let enabled = true;
 let sfx = null; // jalur efek suara
 let music = null; // jalur musik, volumenya diturunkan sesaat saat ada efek
 
-const MUSIC_VOLUME = 0.55; // naikkan atau turunkan musik latar di sini
+const MUSIC_VOLUME = 1; // naikkan atau turunkan musik latar di sini
+const MUSIC_TARGET = 0.22; // kekerasan rata-rata yang dituju untuk file musik apa pun
 const SFX_VOLUME = 2.2;
 const TENSE_LEVEL = 15;
 
@@ -17,6 +18,19 @@ let current = null; // lagu yang sedang berbunyi
 let loading = false;
 let master = null;
 
+// File musik yang direkam pelan otomatis dikeraskan (maksimal 8x).
+function loudnessGain(buffer) {
+  const data = buffer.getChannelData(0);
+  let sum = 0;
+  let count = 0;
+  for (let i = 0; i < data.length; i += 50) {
+    sum += data[i] * data[i];
+    count++;
+  }
+  const rms = Math.sqrt(sum / count);
+  return rms > 0 ? Math.min(8, Math.max(0.5, MUSIC_TARGET / rms)) : 1;
+}
+
 async function loadTracks() {
   if (loading || !ctx) return;
   loading = true;
@@ -24,7 +38,10 @@ async function loadTracks() {
     if (track.buffer) continue;
     try {
       const res = await fetch(track.url);
-      if (res.ok) track.buffer = await ctx.decodeAudioData(await res.arrayBuffer());
+      if (res.ok) {
+        track.buffer = await ctx.decodeAudioData(await res.arrayBuffer());
+        track.gain = loudnessGain(track.buffer);
+      }
       else console.warn("musik tidak ditemukan", track.url, res.status);
     } catch (err) {
       console.warn("musik gagal dimuat", track.url, err);
@@ -76,7 +93,7 @@ export function toggleSound() {
 
 export function playTone(freq, duration, type = "sine", volume = 0.08, delay = 0) {
   if (!ready()) return;
-  duck(0.6, 0.12);
+  duck(0.75, 0.1);
   const start = ctx.currentTime + delay;
   const osc = ctx.createOscillator();
   const gain = ctx.createGain();
@@ -116,7 +133,7 @@ export function playBoom() {
   if (!ready()) return;
   playTone(70, 0.6, "sine", 0.35);
   noise(0.6, "lowpass", 900, 0.9);
-  duck(0.2, 0.8);
+  duck(0.4, 0.7);
 }
 
 // Suara listrik: dengung bergetar ditambah percikan.
@@ -133,7 +150,7 @@ export function playZap() {
   osc.connect(gain).connect(sfx);
   osc.start(t);
   osc.stop(t + 0.85);
-  duck(0.25, 0.9);
+  duck(0.45, 0.8);
 }
 
 // ---------- Musik latar ----------
@@ -154,7 +171,7 @@ function fadeIn(track, seconds) {
   source.buffer = track.buffer;
   source.loop = true; // loop tanpa jeda
   gain.gain.setValueAtTime(0, t);
-  gain.gain.linearRampToValueAtTime(1, t + seconds);
+  gain.gain.linearRampToValueAtTime(track.gain ?? 1, t + seconds);
   source.connect(gain).connect(music);
   source.start(t, track.offset);
   return { source, gain, track, startedAt: t, offset: track.offset, fast: false };
