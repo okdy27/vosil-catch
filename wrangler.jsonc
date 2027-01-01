@@ -14,7 +14,7 @@
       "binding": "DB",
       "database_name": "vosil-catch",
       // Ganti dengan ID dari: npx wrangler d1 create vosil-catch
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "9a03ecbb-07af-4f2b-9738-1eaa71d7a790",
       "migrations_dir": "migrations"
     }
   ]

@@ -34,6 +34,22 @@ function playTone(freq, duration, type = "sine", gainVal = 0.08) {
   } catch (_) {}
 }
 
+// Suara ledakan dari derau acak.
+function playBoom() {
+  playTone(70, 0.5, "sine", 0.3);
+  if (!soundEnabled || !audioCtx) return;
+  const buffer = audioCtx.createBuffer(1, audioCtx.sampleRate * 0.45, audioCtx.sampleRate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / data.length) ** 2;
+  const source = audioCtx.createBufferSource();
+  const filter = audioCtx.createBiquadFilter();
+  filter.type = "lowpass";
+  filter.frequency.value = 900;
+  source.buffer = buffer;
+  source.connect(filter).connect(audioCtx.destination);
+  source.start();
+}
+
 const state = {
   running: false,
   paused: false,
@@ -52,9 +68,11 @@ const state = {
     y: canvas.height - 58,
     w: 104,
     h: 34,
-    targetX: canvas.width / 2
+    targetX: canvas.width / 2,
+    bounce: 0
   },
   items: [],
+  fx: [],
   particles: [],
   popups: [],
   keys: { left: false, right: false }
@@ -93,7 +111,7 @@ async function resetGame() {
   }
   Object.assign(state, {
     running: true, paused: false, coins: 0, hp: 100, elapsed: 0, level: 1,
-    spawnTimer: 0, shake: 0, flashAlpha: 0, items: [], particles: [], popups: [],
+    spawnTimer: 0, shake: 0, flashAlpha: 0, items: [], fx: [], particles: [], popups: [],
   });
   state.basket.x = state.basket.targetX = canvas.width / 2;
   $("pauseBtn").textContent = t("pause");
@@ -195,123 +213,271 @@ function spawnItem() {
   });
 }
 
-function drawVosilLogo(cx, cy, r, strokeColor = "#111827", fillCoin = "#FFFFFF") {
-  ctx.save();
-  ctx.translate(cx, cy);
+// ---------- Gambar ----------
+const logo = new Image();
+logo.src = "/coin.png";
+
+function circle(x, y, r, fill) {
   ctx.beginPath();
-  ctx.arc(0, 0, r, 0, Math.PI * 2);
-  ctx.fillStyle = fillCoin;
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fillStyle = fill;
   ctx.fill();
-  ctx.lineWidth = 2.5;
-  ctx.strokeStyle = strokeColor;
-  ctx.stroke();
-
-  ctx.beginPath();
-  ctx.ellipse(0, 0, r * 0.45, r * 0.74, 0, 0, Math.PI * 2);
-  ctx.strokeStyle = strokeColor;
-  ctx.lineWidth = Math.max(1.8, r * 0.11);
-  ctx.stroke();
-
-  const h = r * 0.68;
-  const w = r * 0.34;
-  ctx.beginPath();
-  ctx.moveTo(0, -h);
-  ctx.lineTo(w, -h * 0.55);
-  ctx.lineTo(-w, -h * 0.15);
-  ctx.lineTo(w, h * 0.25);
-  ctx.lineTo(-w, h * 0.65);
-  ctx.lineTo(0, h);
-  ctx.strokeStyle = strokeColor;
-  ctx.lineWidth = Math.max(2.2, r * 0.16);
-  ctx.lineJoin = "miter";
-  ctx.stroke();
-  ctx.restore();
 }
 
-function drawBasket() {
-  const { x, y, w, h } = state.basket;
-  ctx.save();
-  ctx.translate(x, y);
+function glow(x, y, r, color) {
+  const g = ctx.createRadialGradient(x, y, r * 0.5, x, y, r * 1.8);
+  g.addColorStop(0, `rgba(${color}, 0.55)`);
+  g.addColorStop(1, `rgba(${color}, 0)`);
+  circle(x, y, r * 1.8, g);
+}
 
-  const grad = ctx.createLinearGradient(-w / 2, -h / 2, w / 2, h / 2);
-  grad.addColorStop(0, "#38BDF8");
-  grad.addColorStop(1, "#0284C7");
+// Koin: logo VOSIL dengan bingkai terang agar jelas di latar gelap.
+function drawCoin(r, gold) {
+  glow(0, 0, r, gold ? "251, 191, 36" : "125, 211, 252");
+  const rim = ctx.createLinearGradient(-r, -r, r, r);
+  rim.addColorStop(0, gold ? "#FEF3C7" : "#FFFFFF");
+  rim.addColorStop(0.5, gold ? "#F59E0B" : "#94A3B8");
+  rim.addColorStop(1, gold ? "#FDE68A" : "#E2E8F0");
+  circle(0, 0, r + 3, rim);
+  circle(0, 0, r, "#101A18");
+  if (logo.complete && logo.naturalWidth) ctx.drawImage(logo, -r, -r, r * 2, r * 2);
+  if (gold) {
+    ctx.save();
+    ctx.globalCompositeOperation = "multiply";
+    circle(0, 0, r, "#FBBF24");
+    ctx.restore();
+  }
+}
 
+function drawBomb(r, time) {
+  glow(0, 0, r, "239, 68, 68");
+  const body = ctx.createRadialGradient(-r * 0.35, -r * 0.35, 2, 0, 0, r);
+  body.addColorStop(0, "#6B7280");
+  body.addColorStop(0.45, "#1F2937");
+  body.addColorStop(1, "#030712");
+  circle(0, 0, r, body);
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = "#F87171";
+  ctx.stroke();
+  circle(-r * 0.4, -r * 0.42, r * 0.16, "rgba(255,255,255,0.75)");
+  // tutup logam dan sumbu
+  ctx.fillStyle = "#9CA3AF";
+  ctx.fillRect(-6, -r - 5, 12, 8);
   ctx.beginPath();
-  ctx.roundRect(-w / 2, -h / 2, w, h, [8, 8, 18, 18]);
-  ctx.fillStyle = grad;
+  ctx.moveTo(0, -r - 5);
+  ctx.quadraticCurveTo(2, -r - 17, 13, -r - 13);
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = "#D6A15A";
+  ctx.stroke();
+  // percikan api berkedip
+  const spark = 4 + Math.sin(time * 30) * 2;
+  ctx.save();
+  ctx.translate(13, -r - 13);
+  ctx.rotate(time * 9);
+  ctx.fillStyle = "#FDE047";
+  ctx.beginPath();
+  for (let i = 0; i < 12; i++) {
+    const d = i % 2 ? spark * 0.45 : spark * 1.7;
+    ctx.lineTo(Math.cos((i * Math.PI) / 6) * d, Math.sin((i * Math.PI) / 6) * d);
+  }
+  ctx.fill();
+  circle(0, 0, spark * 0.6, "#FFFFFF");
+  ctx.restore();
+  ctx.fillStyle = "#FCA5A5";
+  ctx.font = "800 11px system-ui, sans-serif";
+  ctx.fillText("-50%", 0, 3);
+}
+
+function drawRock(r) {
+  const shape = [1, 0.78, 0.98, 0.84, 1.02, 0.8, 0.95, 0.88];
+  ctx.beginPath();
+  shape.forEach((k, i) => {
+    const a = (i / shape.length) * Math.PI * 2;
+    ctx.lineTo(Math.cos(a) * r * k, Math.sin(a) * r * k);
+  });
+  ctx.closePath();
+  const g = ctx.createLinearGradient(-r, -r, r, r);
+  g.addColorStop(0, "#D6D3D1");
+  g.addColorStop(0.5, "#78716C");
+  g.addColorStop(1, "#44403C");
+  ctx.fillStyle = g;
   ctx.fill();
   ctx.lineWidth = 2;
-  ctx.strokeStyle = "#E0F2FE";
+  ctx.strokeStyle = "#292524";
   ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(-r * 0.2, -r * 0.7);
+  ctx.lineTo(r * 0.05, -r * 0.15);
+  ctx.lineTo(-r * 0.25, r * 0.25);
+  ctx.moveTo(r * 0.05, -r * 0.15);
+  ctx.lineTo(r * 0.5, r * 0.15);
+  ctx.stroke();
+}
 
-  ctx.fillStyle = "#081018";
-  ctx.font = "700 12px system-ui, sans-serif";
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.fillText("VOSIL", 0, 1);
-  ctx.restore();
+function drawHeart(r) {
+  glow(0, 0, r, "34, 197, 94");
+  ctx.beginPath();
+  ctx.moveTo(0, r * 0.85);
+  ctx.bezierCurveTo(-r * 1.5, -r * 0.2, -r * 0.65, -r * 1.25, 0, -r * 0.45);
+  ctx.bezierCurveTo(r * 0.65, -r * 1.25, r * 1.5, -r * 0.2, 0, r * 0.85);
+  ctx.fillStyle = "#22C55E";
+  ctx.fill();
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = "#DCFCE7";
+  ctx.stroke();
+  ctx.fillStyle = "#FFFFFF";
+  ctx.fillRect(-2.5, -9, 5, 16);
+  ctx.fillRect(-8, -3.5, 16, 5);
 }
 
 function drawItem(item) {
   ctx.save();
   ctx.translate(item.x, item.y);
-  ctx.rotate(item.rot);
-
-  if (item.type === "coin") {
-    drawVosilLogo(0, 0, item.radius, "#0F172A", "#F8FAFC");
-  } else if (item.type === "gold") {
-    drawVosilLogo(0, 0, item.radius + 2, "#78350F", "#FBBF24");
-  } else if (item.type === "heal") {
-    ctx.beginPath();
-    ctx.arc(0, 0, item.radius * 0.85, 0, Math.PI * 2);
-    ctx.fillStyle = "#16A34A";
-    ctx.fill();
-    ctx.fillStyle = "#FFFFFF";
-    ctx.font = "700 16px system-ui, sans-serif";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText("+", 0, 1);
-  } else if (item.type === "rock") {
-    ctx.beginPath();
-    ctx.arc(0, 0, item.radius * 0.9, 0, Math.PI * 2);
-    ctx.fillStyle = "#7F1D1D";
-    ctx.fill();
-    ctx.lineWidth = 2.5;
-    ctx.strokeStyle = "#F87171";
-    ctx.stroke();
-    ctx.fillStyle = "#FECACA";
-    ctx.font = "700 13px system-ui, sans-serif";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText("-HP", 0, 1);
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  const time = state.elapsed + item.x;
+  const sway = Math.sin(time * 4) * 0.18;
+  if (item.type === "coin" || item.type === "gold") {
+    ctx.scale(0.82 + 0.18 * Math.abs(Math.cos(time * 3)), 1); // efek koin berputar
+    drawCoin(item.type === "gold" ? item.radius + 2 : item.radius, item.type === "gold");
   } else if (item.type === "bomb") {
-    ctx.beginPath();
-    ctx.arc(0, 0, item.radius, 0, Math.PI * 2);
-    ctx.fillStyle = "#111827";
-    ctx.fill();
-    ctx.lineWidth = 2.5;
-    ctx.strokeStyle = "#EF4444";
-    ctx.stroke();
-
-    // Sumbu bom
-    ctx.beginPath();
-    ctx.moveTo(0, -item.radius);
-    ctx.lineTo(8, -item.radius - 9);
-    ctx.strokeStyle = "#F59E0B";
-    ctx.lineWidth = 3;
-    ctx.stroke();
-
-    ctx.fillStyle = "#FCA5A5";
-    ctx.font = "800 11px system-ui, sans-serif";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText("50%", 0, 1);
+    ctx.rotate(sway);
+    drawBomb(item.radius, time);
+  } else if (item.type === "rock") {
+    ctx.rotate(item.rot);
+    drawRock(item.radius);
+  } else {
+    const pulse = 1 + Math.sin(time * 8) * 0.08;
+    ctx.scale(pulse, pulse);
+    drawHeart(item.radius);
   }
   ctx.restore();
 }
 
+function drawBasket() {
+  const { x, y, w, h, targetX, bounce } = state.basket;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(Math.max(-0.14, Math.min(0.14, (targetX - x) * 0.004))); // miring saat bergerak
+  ctx.scale(1 + bounce * 0.5, 1 - bounce * 0.6); // membal saat menangkap
+
+  const top = -h / 2;
+  const bottom = h / 2 + 14;
+  const body = () => {
+    ctx.beginPath();
+    ctx.moveTo(-w / 2 + 4, top);
+    ctx.lineTo(w / 2 - 4, top);
+    ctx.quadraticCurveTo(w / 2 - 10, bottom, w / 2 - 26, bottom);
+    ctx.lineTo(-w / 2 + 26, bottom);
+    ctx.quadraticCurveTo(-w / 2 + 10, bottom, -w / 2 + 4, top);
+    ctx.closePath();
+  };
+  const wood = ctx.createLinearGradient(0, top, 0, bottom);
+  wood.addColorStop(0, "#F2B766");
+  wood.addColorStop(1, "#8A4B1F");
+  body();
+  ctx.fillStyle = wood;
+  ctx.fill();
+
+  ctx.save();
+  body();
+  ctx.clip();
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = "rgba(88, 44, 12, 0.55)";
+  for (let i = -w; i < w; i += 14) {
+    ctx.beginPath();
+    ctx.moveTo(i, top);
+    ctx.lineTo(i + 34, bottom);
+    ctx.moveTo(i + 34, top);
+    ctx.lineTo(i, bottom);
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  ctx.beginPath();
+  ctx.roundRect(-w / 2, top - 5, w, 11, 6);
+  const rim = ctx.createLinearGradient(0, top - 5, 0, top + 6);
+  rim.addColorStop(0, "#FDE68A");
+  rim.addColorStop(1, "#B45309");
+  ctx.fillStyle = rim;
+  ctx.fill();
+
+  ctx.translate(0, 9);
+  drawCoin(15, false);
+  ctx.restore();
+}
+
+// Efek ledakan bom: bola api, gelombang kejut, asap, dan koin tumpah.
+function explode(x, y, spilled) {
+  state.fx.push({ kind: "fire", x, y, age: 0, max: 0.4 });
+  state.fx.push({ kind: "ring", x, y, age: 0, max: 0.55 });
+  for (let i = 0; i < 9; i++) {
+    state.fx.push({ kind: "smoke", x: x + (Math.random() - 0.5) * 50, y: y + (Math.random() - 0.5) * 30, age: 0, max: 0.6 + Math.random() * 0.5 });
+  }
+  spawnParticles(x, y, "#F97316", 22, 280);
+  spawnParticles(x, y, "#FDE047", 14, 200);
+  for (let i = 0; i < Math.min(spilled, 12); i++) {
+    state.fx.push({ kind: "coin", x, y, vx: (Math.random() - 0.5) * 360, vy: -200 - Math.random() * 220, age: 0, max: 1.1 });
+  }
+}
+
+function drawFx(f) {
+  const p = f.age / f.max;
+  ctx.save();
+  ctx.translate(f.x, f.y);
+  ctx.globalAlpha = Math.max(0, 1 - p);
+  if (f.kind === "fire") {
+    const r = 20 + p * 60;
+    const g = ctx.createRadialGradient(0, 0, 0, 0, 0, r);
+    g.addColorStop(0, "#FFFFFF");
+    g.addColorStop(0.3, "#FDE047");
+    g.addColorStop(0.65, "#F97316");
+    g.addColorStop(1, "rgba(220, 38, 38, 0)");
+    circle(0, 0, r, g);
+  } else if (f.kind === "ring") {
+    ctx.beginPath();
+    ctx.arc(0, 0, 20 + p * 130, 0, Math.PI * 2);
+    ctx.lineWidth = 8 * (1 - p) + 1;
+    ctx.strokeStyle = "#FED7AA";
+    ctx.stroke();
+  } else if (f.kind === "smoke") {
+    ctx.globalAlpha *= 0.55;
+    circle(0, -p * 40, 10 + p * 22, "#9CA3AF");
+  } else {
+    drawCoin(9, false);
+  }
+  ctx.restore();
+}
+
+const stars = Array.from({ length: 45 }, () => ({
+  x: Math.random() * 480, y: Math.random() * 640, r: 0.6 + Math.random() * 1.4, v: 8 + Math.random() * 22,
+}));
+
+function drawBackground() {
+  const g = ctx.createLinearGradient(0, 0, 0, canvas.height);
+  g.addColorStop(0, "#0B1330");
+  g.addColorStop(0.6, "#172554");
+  g.addColorStop(1, "#1E3A5F");
+  ctx.fillStyle = g;
+  ctx.fillRect(-20, -20, canvas.width + 40, canvas.height + 40);
+  const time = performance.now() / 1000;
+  for (const s of stars) {
+    circle(s.x, (s.y + time * s.v) % canvas.height, s.r, "rgba(191, 219, 254, 0.45)");
+  }
+}
+
 function updateEffects(dt) {
+  state.basket.bounce = Math.max(0, state.basket.bounce - dt * 1.2);
+  for (let i = state.fx.length - 1; i >= 0; i--) {
+    const f = state.fx[i];
+    f.age += dt;
+    if (f.kind === "coin") {
+      f.x += f.vx * dt;
+      f.y += f.vy * dt;
+      f.vy += 700 * dt;
+    }
+    if (f.age >= f.max) state.fx.splice(i, 1);
+  }
   for (let i = state.particles.length - 1; i >= 0; i--) {
     const p = state.particles[i];
     p.x += p.vx * dt;
@@ -366,11 +532,14 @@ function update(dt) {
     if (hitX && hitY) {
       if (item.type === "coin") {
         state.coins += 1;
+        state.basket.bounce = 0.18;
         playTone(720, 0.09, "triangle", 0.07);
         spawnParticles(item.x, item.y, "#38BDF8", 8, 120);
         spawnPopup("+1", item.x, item.y - 16, "#38BDF8");
       } else if (item.type === "gold") {
         state.coins += 5;
+        state.basket.bounce = 0.28;
+        state.fx.push({ kind: "ring", x: item.x, y: item.y, age: 0, max: 0.35 });
         playTone(980, 0.14, "sine", 0.09);
         spawnParticles(item.x, item.y, "#FBBF24", 14, 170);
         spawnPopup("+5 GOLD", item.x, item.y - 18, "#FBBF24");
@@ -394,8 +563,8 @@ function update(dt) {
         state.shake = 0.45;
         state.flashColor = "239, 68, 68";
         state.flashAlpha = 0.45;
-        playTone(110, 0.32, "sawtooth", 0.14);
-        spawnParticles(item.x, item.y, "#EF4444", 24, 240);
+                explode(item.x, item.y, spilled);
+        playBoom();
         spawnPopup(spilled > 0 ? `${t("spilled")} -${spilled}!` : "-35 HP!", item.x, item.y - 20, "#FCA5A5");
       }
 
@@ -422,25 +591,14 @@ function update(dt) {
 function render() {
   ctx.save();
   if (state.shake > 0) {
-    const mag = state.shake * 22;
+    const mag = state.shake * 30;
     ctx.translate((Math.random() - 0.5) * mag, (Math.random() - 0.5) * mag);
   }
-
-  ctx.fillStyle = "#14161C";
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-  // Grid halus
-  ctx.strokeStyle = "rgba(255,255,255,0.03)";
-  ctx.lineWidth = 1;
-  for (let x = 0; x < canvas.width; x += 40) {
-    ctx.beginPath();
-    ctx.moveTo(x, 0);
-    ctx.lineTo(x, canvas.height);
-    ctx.stroke();
-  }
+  drawBackground();
 
   state.items.forEach(drawItem);
   drawBasket();
+  state.fx.forEach(drawFx);
 
   for (const p of state.particles) {
     ctx.globalAlpha = Math.max(0, p.life);
