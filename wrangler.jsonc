@@ -1,0 +1,21 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "vosil-catch",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": { "enabled": true },
+  "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": ["/api/*"] },
+  "build": { "command": "npm run build", "watch_dir": ["src/client", "src/shared"] },
+  // App ID dari https://developer.world.org (bukan rahasia)
+  "vars": { "APP_ID": "" },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "vosil-catch",
+      // Ganti dengan ID dari: npx wrangler d1 create vosil-catch
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ]
+}

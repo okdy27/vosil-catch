@@ -1,0 +1,20 @@
+{
+  "name": "vosil-catch",
+  "version": "0.1.0",
+  "scripts": {
+    "build": "esbuild src/client/game.js --bundle --minify --format=iife --outfile=public/app.js",
+    "dev": "wrangler d1 migrations apply vosil-catch --local && wrangler dev",
+    "test": "node --test",
+    "deploy": "wrangler d1 migrations apply vosil-catch --remote && wrangler deploy"
+  },
+  "dependencies": {
+    "@worldcoin/minikit-js": "^2.0.3",
+    "viem": "^2.58.19"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "wrangler": "^4.177.0"
+  },
+  "private": true,
+  "type": "module"
+}

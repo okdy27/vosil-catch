@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#181A20" />
+  <title>VOSIL Catch</title>
+  <link rel="icon" href="/icon.png" />
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <main class="app">
+    <div class="topbar">
+      <div class="brand"><img src="/icon.png" alt="" /> VOSIL Catch</div>
+      <div class="controls">
+        <button id="soundBtn" type="button" aria-label="Sound">🔊</button>
+        <button id="pauseBtn" type="button" data-i18n="pause"></button>
+      </div>
+    </div>
+    <div class="hud">
+      <div class="hud-box"><div class="hud-label" data-i18n="coins"></div><div class="hud-value" id="coinHud">0</div></div>
+      <div class="hud-box"><div class="hud-label" data-i18n="points"></div><div class="hud-value" id="vosHud" style="color: var(--accent)">0.00</div></div>
+      <div class="hud-box"><div class="hud-label" data-i18n="level"></div><div class="hud-value" id="lvHud">1</div></div>
+      <div class="hud-box"><div class="hud-label" data-i18n="best"></div><div class="hud-value" id="bestHud">0</div></div>
+    </div>
+    <div class="hp-wrap">
+      <div class="hp-meta"><span data-i18n="hp"></span><span id="hpText">100 / 100</span></div>
+      <div class="hp-bar"><div class="hp-fill" id="hpFill"></div></div>
+    </div>
+    <div class="stage">
+      <canvas id="gameCanvas" width="480" height="640"></canvas>
+
+      <div class="overlay" id="startOverlay">
+        <h1>VOSIL Catch</h1>
+        <p data-i18n="tagline"></p>
+        <p data-i18n="rate"></p>
+        <div class="legend">
+          <div>🪙 <strong>VOSIL</strong> +1</div>
+          <div>✨ <strong data-i18n="gold"></strong> +5</div>
+          <div>💣 <strong data-i18n="bomb"></strong> -50% 🪙, -35 HP</div>
+          <div>🪨 <strong data-i18n="rock"></strong> -20 HP</div>
+          <div>💚 <strong data-i18n="heal"></strong> +20 HP</div>
+        </div>
+        <button id="loginBtn" type="button" data-i18n="login" hidden></button>
+        <div class="status" id="loginStatus"></div>
+        <button class="primary" id="startBtn" type="button" data-i18n="play"></button>
+        <p class="small" data-i18n="notice"></p>
+        <p class="small"><a href="/privacy.html" data-i18n="privacy"></a> · <a href="/terms.html" data-i18n="terms"></a></p>
+      </div>
+
+      <div class="overlay hidden" id="gameOverOverlay">
+        <h1 data-i18n="over"></h1>
+        <p data-i18n="overSub"></p>
+        <div class="claim-box">
+          <div><span data-i18n="coins"></span>: <strong id="finalCoins">0</strong></div>
+          <div><span data-i18n="points"></span>: <strong id="finalVos" style="color: var(--accent)">0.00</strong></div>
+          <div class="status" id="saveStatus"></div>
+        </div>
+        <button class="primary" id="restartBtn" type="button" data-i18n="again"></button>
+      </div>
+    </div>
+  </main>
+  <script src="/app.js" defer></script>
+</body>
+</html>
