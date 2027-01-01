@@ -1,31 +1,57 @@
 // Semua suara dibuat dengan Web Audio, tanpa file dan tanpa lisensi musik.
 let ctx = null;
 let enabled = true;
+let sfx = null; // jalur efek suara
+let music = null; // jalur musik, volumenya diturunkan sesaat saat ada efek
+
+const MUSIC_VOLUME = 0.2;
+const SFX_VOLUME = 1.8;
+const TENSE_LEVEL = 15;
+
 // Musik latar milik sendiri, ditaruh di public/audio/.
-const calm = new Audio("/audio/musik.mp3");
-const tense = new Audio("/audio/musik-tegang.mp3"); // opsional, dipakai mulai level 3
-let tenseMissing = false;
-let primed = false;
-tense.addEventListener("error", () => { tenseMissing = true; });
-for (const track of [calm, tense]) {
-  track.loop = true;
-  track.volume = 0.45;
+const tracks = {
+  calm: { url: "/audio/musik.mp3", buffer: null, offset: 0 },
+  tense: { url: "/audio/musik-tegang.mp3", buffer: null, offset: 0 }, // opsional
+};
+let current = null; // lagu yang sedang berbunyi
+let loading = false;
+
+async function loadTracks() {
+  if (loading || !ctx) return;
+  loading = true;
+  for (const track of Object.values(tracks)) {
+    try {
+      const res = await fetch(track.url);
+      if (res.ok) track.buffer = await ctx.decodeAudioData(await res.arrayBuffer());
+    } catch {} // tanpa file musik, game tetap berjalan
+  }
 }
 
 // Browser HP hanya mengizinkan suara setelah layar disentuh, jadi panggil dari tombol.
 export function unlockAudio() {
-  if (!primed) {
-    primed = true;
-    for (const track of [calm, tense]) {
-      track.muted = true;
-      track.play().then(() => { track.pause(); track.muted = false; })
-        .catch(() => { track.muted = false; primed = false; });
-    }
-  }
   try {
-    ctx ??= new (window.AudioContext || window.webkitAudioContext)();
+    if (!ctx) {
+      ctx = new (window.AudioContext || window.webkitAudioContext)();
+      sfx = ctx.createGain();
+      sfx.gain.value = SFX_VOLUME;
+      sfx.connect(ctx.destination);
+      music = ctx.createGain();
+      music.gain.value = MUSIC_VOLUME;
+      music.connect(ctx.destination);
+    }
     if (ctx.state !== "running") ctx.resume();
+    loadTracks();
   } catch {}
+}
+
+const ready = () => enabled && ctx && ctx.state === "running";
+
+// Kecilkan musik sebentar supaya efek suara terdengar jelas.
+function duck(level, seconds) {
+  const t = ctx.currentTime;
+  music.gain.cancelScheduledValues(t);
+  music.gain.setTargetAtTime(MUSIC_VOLUME * level, t, 0.02);
+  music.gain.setTargetAtTime(MUSIC_VOLUME, t + seconds, 0.25);
 }
 
 export function toggleSound() {
@@ -36,7 +62,8 @@ export function toggleSound() {
 }
 
 export function playTone(freq, duration, type = "sine", volume = 0.08, delay = 0) {
-  if (!enabled || !ctx || ctx.state !== "running") return;
+  if (!ready()) return;
+  duck(0.45, 0.15);
   const start = ctx.currentTime + delay;
   const osc = ctx.createOscillator();
   const gain = ctx.createGain();
@@ -44,7 +71,7 @@ export function playTone(freq, duration, type = "sine", volume = 0.08, delay = 0
   osc.frequency.value = freq;
   gain.gain.setValueAtTime(volume, start);
   gain.gain.exponentialRampToValueAtTime(0.001, start + duration);
-  osc.connect(gain).connect(ctx.destination);
+  osc.connect(gain).connect(sfx);
   osc.start(start);
   osc.stop(start + duration);
 }
@@ -52,33 +79,100 @@ export function playTone(freq, duration, type = "sine", volume = 0.08, delay = 0
 export const jingle = (notes, type = "triangle", volume = 0.09) =>
   notes.forEach((n, i) => playTone(n, 0.16, type, volume, i * 0.09));
 
-// Ledakan dari derau acak.
-export function playBoom() {
-  playTone(70, 0.5, "sine", 0.3);
-  if (!enabled || !ctx || ctx.state !== "running") return;
-  const buffer = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 0.45), ctx.sampleRate);
+// Derau acak yang disaring, dipakai untuk ledakan dan listrik.
+function noise(seconds, filterType, frequency, volume, crackle) {
+  const buffer = ctx.createBuffer(1, Math.floor(ctx.sampleRate * seconds), ctx.sampleRate);
   const data = buffer.getChannelData(0);
-  for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / data.length) ** 2;
+  let on = 1;
+  for (let i = 0; i < data.length; i++) {
+    if (crackle && i % 500 === 0) on = Math.random() > 0.45 ? 1 : 0.1; // putus-putus seperti percikan
+    data[i] = (Math.random() * 2 - 1) * (1 - i / data.length) ** 2 * on;
+  }
   const source = ctx.createBufferSource();
   const filter = ctx.createBiquadFilter();
-  filter.type = "lowpass";
-  filter.frequency.value = 900;
+  const gain = ctx.createGain();
+  filter.type = filterType;
+  filter.frequency.value = frequency;
+  gain.gain.value = volume;
   source.buffer = buffer;
-  source.connect(filter).connect(ctx.destination);
+  source.connect(filter).connect(gain).connect(sfx);
   source.start();
 }
 
+export function playBoom() {
+  if (!ready()) return;
+  playTone(70, 0.6, "sine", 0.35);
+  noise(0.6, "lowpass", 900, 0.9);
+  duck(0.1, 0.8);
+}
+
+// Suara listrik: dengung bergetar ditambah percikan.
+export function playZap() {
+  if (!ready()) return;
+  noise(0.9, "highpass", 2200, 0.5, true);
+  const t = ctx.currentTime;
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.type = "sawtooth";
+  for (let i = 0; i < 18; i++) osc.frequency.setValueAtTime(90 + Math.random() * 900, t + i * 0.045);
+  gain.gain.setValueAtTime(0.1, t);
+  gain.gain.exponentialRampToValueAtTime(0.001, t + 0.85);
+  osc.connect(gain).connect(sfx);
+  osc.start(t);
+  osc.stop(t + 0.85);
+  duck(0.15, 0.9);
+}
+
+// ---------- Musik latar ----------
+function fadeOut(playing, seconds) {
+  const t = ctx.currentTime;
+  const { source, gain, track } = playing;
+  track.offset = (playing.offset + (t - playing.startedAt) * source.playbackRate.value) % track.buffer.duration;
+  gain.gain.cancelScheduledValues(t);
+  gain.gain.setValueAtTime(gain.gain.value, t);
+  gain.gain.linearRampToValueAtTime(0, t + seconds);
+  source.stop(t + seconds);
+}
+
+function fadeIn(track, seconds) {
+  const t = ctx.currentTime;
+  const source = ctx.createBufferSource();
+  const gain = ctx.createGain();
+  source.buffer = track.buffer;
+  source.loop = true; // loop tanpa jeda
+  gain.gain.setValueAtTime(0, t);
+  gain.gain.linearRampToValueAtTime(1, t + seconds);
+  source.connect(gain).connect(music);
+  source.start(t, track.offset);
+  return { source, gain, track, startedAt: t, offset: track.offset, fast: false };
+}
+
 export function stopMusic() {
-  calm.pause();
-  tense.pause();
+  if (!current) return;
+  fadeOut(current, 0.4);
+  current = null;
+}
+
+// Permainan baru: lagu mulai dari awal.
+export function resetMusic() {
+  stopMusic();
+  tracks.calm.offset = tracks.tense.offset = 0;
 }
 
 // Dipanggil tiap frame selama bermain.
 export function musicTick(level) {
-  if (!enabled) return;
-  const track = level >= 3 && !tenseMissing ? tense : calm;
-  (track === calm ? tense : calm).pause();
-  // Tanpa file tegang, musik utama dipercepat sedikit tiap level.
-  track.playbackRate = track === calm ? Math.min(1.25, 1 + Math.max(0, level - 2) * 0.06) : 1;
-  if (track.paused && !track.muted) track.play().catch(() => {});
+  if (!ready()) return;
+  const isTense = level >= TENSE_LEVEL;
+  const track = isTense && tracks.tense.buffer ? tracks.tense : tracks.calm;
+  if (!track.buffer) return;
+  if (current?.track !== track) {
+    const switching = Boolean(current);
+    if (switching) fadeOut(current, 2.5); // transisi silang yang halus
+    current = fadeIn(track, switching ? 2.5 : 0.8);
+  }
+  // Tanpa file tegang, lagu utama dipercepat perlahan mulai level 15.
+  if (isTense && track === tracks.calm && !current.fast) {
+    current.fast = true;
+    current.source.playbackRate.setTargetAtTime(1.12, ctx.currentTime, 1);
+  }
 }

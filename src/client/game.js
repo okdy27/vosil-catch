@@ -1,7 +1,7 @@
 import { MiniKit } from "@worldcoin/minikit-js";
 import { levelAt, spawnInterval, COINS_PER_VOS_POINT } from "../shared/rules.js";
 import { t, lang } from "./i18n.js";
-import { unlockAudio, toggleSound, playTone, jingle, playBoom, musicTick, stopMusic } from "./audio.js";
+import { unlockAudio, toggleSound, playTone, jingle, playBoom, musicTick, stopMusic, resetMusic, playZap } from "./audio.js";
 
 const $ = (id) => document.getElementById(id);
 const canvas = $("gameCanvas");
@@ -125,12 +125,13 @@ async function resetGame() {
   starting = true;
   await restoring; // tunggu login tersimpan agar permainan ikut tercatat
   runId = null;
+  resetMusic();
   if (signedIn) {
     try { ({ runId } = await api("/api/run/start", {})); } catch {}
   }
   Object.assign(state, {
     running: true, paused: false, coins: 0, hp: 100, elapsed: 0, level: 1,
-    spawnTimer: 0, shake: 0, flashAlpha: 0, items: [], fx: [], particles: [], popups: [],
+    spawnTimer: 0, twin: 0, zap: 0, shake: 0, flashAlpha: 0, items: [], fx: [], particles: [], popups: [],
   });
   state.basket.x = state.basket.targetX = canvas.width / 2;
   $("pauseBtn").textContent = t("pause");
@@ -325,7 +326,9 @@ function spawnItem() {
   const roll = Math.random();
 
   let type = "coin";
-  if (roll > 0.94) type = "heal";
+  if (roll < 0.03) type = "bolt";
+  else if (roll < 0.06) type = "twin";
+  else if (roll > 0.94) type = "heal";
   else if (roll > 0.78) type = "bomb";
   else if (roll > 0.62) type = "rock";
   else if (roll > 0.50) type = "gold";
@@ -346,6 +349,16 @@ function spawnItem() {
     vRot: (Math.random() - 0.5) * 3.5
   });
 }
+
+// ---------- Bola spesial ----------
+const TWIN_SECONDS = 10;
+const TWIN_GAP = 62; // jarak pusat tiap keranjang dari tengah
+
+const basketCenters = () => {
+  const { x } = state.basket;
+  return state.twin > 0 ? [x - TWIN_GAP, x + TWIN_GAP] : [x];
+};
+const basketHalfWidth = () => state.basket.w / 2 + (state.twin > 0 ? TWIN_GAP : 0) + 6;
 
 // ---------- Gambar ----------
 const logo = new Image();
@@ -464,6 +477,69 @@ function drawHeart(r) {
   ctx.fillRect(-8, -3.5, 16, 5);
 }
 
+function drawOrb(r, time, colors, glowColor) {
+  glow(0, 0, r, glowColor);
+  const g = ctx.createRadialGradient(-r * 0.3, -r * 0.3, 2, 0, 0, r);
+  colors.forEach((c, i) => g.addColorStop(i / (colors.length - 1), c));
+  circle(0, 0, r, g);
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = "#FFFFFF";
+  ctx.stroke();
+}
+
+function drawBoltBall(r, time) {
+  drawOrb(r, time, ["#FFFFFF", "#67E8F9", "#1D4ED8"], "103, 232, 249");
+  ctx.beginPath();
+  for (const [x, y] of [[3, -15], [-9, 3], [-1, 3], [-4, 15], [9, -4], [1, -4]]) ctx.lineTo(x, y);
+  ctx.closePath();
+  ctx.fillStyle = "#FDE047";
+  ctx.fill();
+  ctx.strokeStyle = "#713F12";
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  for (let i = 0; i < 3; i++) {
+    const a = time * 5 + (i * Math.PI * 2) / 3;
+    lightning(Math.cos(a) * r, Math.sin(a) * r, Math.cos(a) * (r + 13), Math.sin(a) * (r + 13), 1.5);
+  }
+}
+
+function drawTwinBall(r, time) {
+  drawOrb(r, time, ["#FFFFFF", "#F0ABFC", "#7E22CE"], "232, 121, 249");
+  ctx.fillStyle = "#FFFFFF";
+  ctx.font = "900 16px system-ui, sans-serif";
+  ctx.fillText("x2", 0, 1);
+}
+
+// Garis halilintar bergerigi yang berubah tiap frame.
+function lightning(x1, y1, x2, y2, width) {
+  const steps = 7;
+  const points = [[x1, y1]];
+  const length = Math.hypot(x2 - x1, y2 - y1) || 1;
+  const nx = -(y2 - y1) / length;
+  const ny = (x2 - x1) / length;
+  for (let i = 1; i < steps; i++) {
+    const jitter = (Math.random() - 0.5) * Math.min(34, length * 0.25);
+    points.push([x1 + ((x2 - x1) * i) / steps + nx * jitter, y1 + ((y2 - y1) * i) / steps + ny * jitter]);
+  }
+  points.push([x2, y2]);
+  for (const [w, color] of [[width * 3, "rgba(56, 189, 248, 0.35)"], [width, "#F0F9FF"]]) {
+    ctx.beginPath();
+    points.forEach(([x, y]) => ctx.lineTo(x, y));
+    ctx.lineWidth = w;
+    ctx.strokeStyle = color;
+    ctx.stroke();
+  }
+}
+
+function drawZaps() {
+  const centers = basketCenters();
+  for (const item of state.items) {
+    if (!item.pulled) continue;
+    const bx = centers.reduce((a, b) => (Math.abs(b - item.x) < Math.abs(a - item.x) ? b : a));
+    lightning(bx, state.basket.y - 16, item.x, item.y, 2.5);
+  }
+}
+
 function drawItem(item) {
   ctx.save();
   ctx.translate(item.x, item.y);
@@ -480,6 +556,11 @@ function drawItem(item) {
   } else if (item.type === "rock") {
     ctx.rotate(item.rot);
     drawRock(item.radius);
+  } else if (item.type === "bolt") {
+    drawBoltBall(item.radius, time);
+  } else if (item.type === "twin") {
+    ctx.rotate(sway);
+    drawTwinBall(item.radius, time);
   } else {
     const pulse = 1 + Math.sin(time * 8) * 0.08;
     ctx.scale(pulse, pulse);
@@ -488,11 +569,11 @@ function drawItem(item) {
   ctx.restore();
 }
 
-function drawBasket() {
-  const { x, y, w, h, targetX, bounce } = state.basket;
+function drawBasket(x) {
+  const { y, w, h, targetX, bounce } = state.basket;
   ctx.save();
   ctx.translate(x, y);
-  ctx.rotate(Math.max(-0.14, Math.min(0.14, (targetX - x) * 0.004))); // miring saat bergerak
+  ctx.rotate(Math.max(-0.14, Math.min(0.14, (targetX - state.basket.x) * 0.004))); // miring saat bergerak
   ctx.scale(1 + bounce * 0.5, 1 - bounce * 0.6); // membal saat menangkap
 
   const top = -h / 2;
@@ -648,14 +729,17 @@ function update(dt) {
     spawnPopup(`LEVEL ${level}!`, canvas.width / 2, canvas.height / 3, "#FDE047");
     jingle([523, 659, 784, 1047]);
   }
+  const levelChanged = level !== state.level;
   state.level = level;
+  if (levelChanged) updateHud(); // angka level langsung berubah
   musicTick(level);
 
   const moveSpeed = 460;
   if (state.keys.left) state.basket.targetX -= moveSpeed * dt;
   if (state.keys.right) state.basket.targetX += moveSpeed * dt;
 
-  const halfW = state.basket.w / 2 + 6;
+  state.twin = Math.max(0, state.twin - dt);
+  const halfW = basketHalfWidth();
   state.basket.targetX = Math.max(halfW, Math.min(canvas.width - halfW, state.basket.targetX));
   state.basket.x += (state.basket.targetX - state.basket.x) * Math.min(1, dt * 18);
 
@@ -668,7 +752,19 @@ function update(dt) {
   const b = state.basket;
   for (let i = state.items.length - 1; i >= 0; i--) {
     const item = state.items[i];
-    item.y += item.vy * dt;
+    if (item.pulled) {
+      // Ditarik listrik menuju keranjang terdekat.
+      const bx = basketCenters().reduce((a, c) => (Math.abs(c - item.x) < Math.abs(a - item.x) ? c : a));
+      const dx = bx - item.x;
+      const dy = b.y - item.y;
+      const distance = Math.hypot(dx, dy);
+      item.pullTime += dt;
+      const move = Math.min(distance, (250 + item.pullTime * 1800) * dt);
+      if (distance > 0) {
+        item.x += (dx / distance) * move;
+        item.y += (dy / distance) * move;
+      }
+    } else item.y += item.vy * dt;
     item.rot += item.vRot * dt;
     // Mulai level 2 bom bergerak zig-zag, makin lebar tiap level.
     if (item.type === "bomb" && item.zig) {
@@ -678,7 +774,7 @@ function update(dt) {
       item.x = Math.max(margin, Math.min(canvas.width - margin, item.baseX + wave * item.zig));
     }
 
-    const hitX = Math.abs(item.x - b.x) < b.w / 2 + item.radius * 0.65;
+    const hitX = basketCenters().some((cx) => Math.abs(item.x - cx) < b.w / 2 + item.radius * 0.65);
     const hitY = Math.abs(item.y - b.y) < b.h / 2 + item.radius * 0.65;
 
     if (hitX && hitY) {
@@ -695,6 +791,22 @@ function update(dt) {
         jingle([784, 988, 1175, 1568], "sine", 0.12);
         spawnParticles(item.x, item.y, "#FBBF24", 14, 170);
         spawnPopup("+5 GOLD", item.x, item.y - 18, "#FBBF24");
+      } else if (item.type === "bolt") {
+        for (const other of state.items) {
+          const visible = other.y > 0 && other.y < canvas.height;
+          if (visible && (other.type === "coin" || other.type === "gold") && !other.pulled) {
+            other.pulled = true;
+            other.pullTime = 0;
+          }
+        }
+        playZap();
+        spawnParticles(item.x, item.y, "#67E8F9", 22, 240);
+        spawnPopup(t("magnet"), item.x, item.y - 18, "#A5F3FC");
+      } else if (item.type === "twin") {
+        state.twin = TWIN_SECONDS;
+        jingle([659, 880, 1109, 1319], "square", 0.06);
+        spawnParticles(item.x, item.y, "#F0ABFC", 20, 200);
+        spawnPopup(t("twin"), item.x, item.y - 18, "#F5D0FE");
       } else if (item.type === "heal") {
         state.hp = Math.min(state.maxHp, state.hp + 20);
         jingle([523, 784], "sine", 0.11);
@@ -750,7 +862,14 @@ function render() {
   drawBackground();
 
   state.items.forEach(drawItem);
-  drawBasket();
+  drawZaps();
+  basketCenters().forEach(drawBasket);
+  if (state.twin > 0) {
+    ctx.fillStyle = "#F5D0FE";
+    ctx.font = "800 14px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(`x2  ${Math.ceil(state.twin)}s`, state.basket.x, state.basket.y - 34);
+  }
   state.fx.forEach(drawFx);
 
   for (const p of state.particles) {
@@ -806,7 +925,7 @@ canvas.addEventListener("pointerdown", (e) => {
 canvas.addEventListener("pointermove", (e) => {
   if (!state.running || state.paused || drag?.id !== e.pointerId) return;
   const x = pointerToCanvasX(e.clientX);
-  const half = state.basket.w / 2 + 6;
+  const half = basketHalfWidth();
   // Dihitung dari gerakan terakhir, jadi di tepi layar tidak ada jeda saat berbalik arah.
   state.basket.targetX = Math.max(half, Math.min(canvas.width - half, state.basket.targetX + (x - drag.lastX) * DRAG_SPEED));
   drag.lastX = x;
