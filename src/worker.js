@@ -58,7 +58,8 @@ const routes = {
     // Tolak tanda tangan yang dibuat untuk domain lain.
     if (!result.isValid) return json({ error: "invalid_signature" }, 401);
     const host = new URL(req.url).host;
-    if (result.siweMessageData.domain !== host) {
+    // World App menulis domain lengkap dengan "https://".
+    if (result.siweMessageData.domain.replace(/^https:\/\//, "") !== host) {
       return json({ error: "domain_mismatch", detail: `${result.siweMessageData.domain} != ${host}` }, 401);
     }
 
