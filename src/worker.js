@@ -1,6 +1,6 @@
 import { verifySiweMessage } from "@worldcoin/minikit-js/siwe";
 import { DAILY_POINT_CAP, maxPlausibleCoins } from "./shared/rules.js";
-import { availableCoins, isHuman, processPayouts, queuePayout, rewardsEnabled, worldChain } from "./rewards.js";
+import { availableCoins, isHuman, processPayouts, queuePayout, rewardsEnabled, vosBalance, worldChain } from "./rewards.js";
 
 const SESSION_SECONDS = 24 * 60 * 60;
 const NONCE_SECONDS = 5 * 60;
@@ -110,6 +110,12 @@ const routes = {
       .first();
     if (!row) return json({ error: "run_not_found" }, 404);
     return json({ awarded: row.awarded, points: await availableCoins(env, address) });
+  },
+
+  "GET /api/balance": async (req, env) => {
+    const address = await currentUser(req, env);
+    if (!address) return json({ error: "unauthorized" }, 401);
+    return json({ vos: await vosBalance(env, address) });
   },
 
   "POST /api/claim": async (req, env) => {

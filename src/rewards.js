@@ -1,5 +1,5 @@
 // Pengiriman hadiah VOS dari "hot wallet" (pilihan A).
-import { createPublicClient, encodeFunctionData, erc20Abi, http, keccak256, parseUnits } from "viem";
+import { createPublicClient, encodeFunctionData, erc20Abi, formatUnits, http, keccak256, parseUnits } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { worldchain } from "viem/chains";
 import { getIsUserVerified } from "@worldcoin/minikit-js/address-book";
@@ -37,6 +37,17 @@ export async function queuePayout(env, address) {
        AND coins + (SELECT COALESCE(SUM(coins), 0) FROM payouts WHERE status != 'failed') <= ?6 * ?5
      RETURNING id, coins`,
   ).bind(address, time, dayStart, Number(env.DAILY_BUDGET_VOS), COINS_PER_VOS_POINT, Number(env.TOTAL_BUDGET_VOS)).first();
+}
+
+// Saldo VOS milik pemain, dibaca langsung dari kontrak token (hanya baca, tanpa private key).
+export async function vosBalance(env, address) {
+  const client = createPublicClient({ chain: worldchain, transport: http(env.RPC_URL || undefined) });
+  const token = { address: env.TOKEN_ADDRESS, abi: erc20Abi };
+  const [raw, decimals] = await Promise.all([
+    client.readContract({ ...token, functionName: "balanceOf", args: [address] }),
+    client.readContract({ ...token, functionName: "decimals" }),
+  ]);
+  return formatUnits(raw, decimals);
 }
 
 export function worldChain(env) {

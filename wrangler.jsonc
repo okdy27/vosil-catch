@@ -9,7 +9,7 @@
   "build": { "command": "npm run build", "watch_dir": ["src/client", "src/shared"] },
   // App ID dari https://developer.world.org (bukan rahasia)
   "vars": {
-    "APP_ID": "",
+    "APP_ID": "app_42bef00b4f5097819386977639405616",
     "REWARDS_ENABLED": "false", // ubah ke "true" setelah hot wallet siap
     "TOKEN_ADDRESS": "0x37187dbEBC6778EA23ba9d37eB0Aac8990504544",
     "DAILY_BUDGET_VOS": "5000",

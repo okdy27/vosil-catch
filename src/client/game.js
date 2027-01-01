@@ -94,6 +94,18 @@ function setBalance(coins) {
   }
 }
 
+async function refreshBalance() {
+  const box = $("walletBox");
+  box.hidden = false;
+  $("walletBalance").textContent = "…";
+  try {
+    const { vos } = await api("/api/balance");
+    $("walletBalance").textContent = `${Number(vos).toLocaleString(lang, { maximumFractionDigits: 4 })} VOS`;
+  } catch {
+    $("walletBalance").textContent = t("balanceFailed");
+  }
+}
+
 async function claim() {
   const buttons = document.querySelectorAll(".claim");
   buttons.forEach((b) => (b.disabled = true));
@@ -182,6 +194,7 @@ async function signIn() {
     signedIn = true;
     rewards = login.rewards;
     setBalance(points);
+    refreshBalance();
     $("loginStatus").textContent = t("loggedIn", {
       name: MiniKit.user?.username || "player",
       points: (points / COINS_PER_VOS_POINT).toFixed(2),
@@ -200,6 +213,7 @@ async function initWorld() {
     MiniKit.install(appId || undefined);
   } catch {}
   if (MiniKit.isInstalled()) $("loginBtn").hidden = false;
+  else $("loginStatus").textContent = t("openInWorld");
 }
 
 // ---------- Gameplay ----------
@@ -721,6 +735,7 @@ $("soundBtn").addEventListener("click", () => {
 $("startBtn").addEventListener("click", resetGame);
 $("restartBtn").addEventListener("click", resetGame);
 $("loginBtn").addEventListener("click", signIn);
+$("refreshBtn").addEventListener("click", refreshBalance);
 document.querySelectorAll(".claim").forEach((b) => b.addEventListener("click", claim));
 
 document.documentElement.lang = lang;
