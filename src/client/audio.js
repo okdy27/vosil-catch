@@ -4,8 +4,8 @@ let enabled = true;
 let sfx = null; // jalur efek suara
 let music = null; // jalur musik, volumenya diturunkan sesaat saat ada efek
 
-const MUSIC_VOLUME = 0.2;
-const SFX_VOLUME = 1.8;
+const MUSIC_VOLUME = 0.55; // naikkan atau turunkan musik latar di sini
+const SFX_VOLUME = 2.2;
 const TENSE_LEVEL = 15;
 
 // Musik latar milik sendiri, ditaruh di public/audio/.
@@ -15,16 +15,22 @@ const tracks = {
 };
 let current = null; // lagu yang sedang berbunyi
 let loading = false;
+let master = null;
 
 async function loadTracks() {
   if (loading || !ctx) return;
   loading = true;
   for (const track of Object.values(tracks)) {
+    if (track.buffer) continue;
     try {
       const res = await fetch(track.url);
       if (res.ok) track.buffer = await ctx.decodeAudioData(await res.arrayBuffer());
-    } catch {} // tanpa file musik, game tetap berjalan
+      else console.warn("musik tidak ditemukan", track.url, res.status);
+    } catch (err) {
+      console.warn("musik gagal dimuat", track.url, err);
+    }
   }
+  loading = false; // yang gagal dicoba lagi pada sentuhan berikutnya
 }
 
 // Browser HP hanya mengizinkan suara setelah layar disentuh, jadi panggil dari tombol.
@@ -32,12 +38,19 @@ export function unlockAudio() {
   try {
     if (!ctx) {
       ctx = new (window.AudioContext || window.webkitAudioContext)();
+      // Kompresor menjaga campuran suara tetap jelas dan tidak pecah.
+      master = ctx.createDynamicsCompressor();
+      master.threshold.value = -12;
+      master.ratio.value = 4;
+      master.attack.value = 0.003;
+      master.release.value = 0.2;
+      master.connect(ctx.destination);
       sfx = ctx.createGain();
       sfx.gain.value = SFX_VOLUME;
-      sfx.connect(ctx.destination);
+      sfx.connect(master);
       music = ctx.createGain();
       music.gain.value = MUSIC_VOLUME;
-      music.connect(ctx.destination);
+      music.connect(master);
     }
     if (ctx.state !== "running") ctx.resume();
     loadTracks();
@@ -63,7 +76,7 @@ export function toggleSound() {
 
 export function playTone(freq, duration, type = "sine", volume = 0.08, delay = 0) {
   if (!ready()) return;
-  duck(0.45, 0.15);
+  duck(0.6, 0.12);
   const start = ctx.currentTime + delay;
   const osc = ctx.createOscillator();
   const gain = ctx.createGain();
@@ -103,7 +116,7 @@ export function playBoom() {
   if (!ready()) return;
   playTone(70, 0.6, "sine", 0.35);
   noise(0.6, "lowpass", 900, 0.9);
-  duck(0.1, 0.8);
+  duck(0.2, 0.8);
 }
 
 // Suara listrik: dengung bergetar ditambah percikan.
@@ -120,7 +133,7 @@ export function playZap() {
   osc.connect(gain).connect(sfx);
   osc.start(t);
   osc.stop(t + 0.85);
-  duck(0.15, 0.9);
+  duck(0.25, 0.9);
 }
 
 // ---------- Musik latar ----------

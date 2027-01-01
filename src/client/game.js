@@ -131,7 +131,7 @@ async function resetGame() {
   }
   Object.assign(state, {
     running: true, paused: false, coins: 0, hp: 100, elapsed: 0, level: 1,
-    spawnTimer: 0, twin: 0, zap: 0, shake: 0, flashAlpha: 0, items: [], fx: [], particles: [], popups: [],
+    spawnTimer: 0, twin: 0, shrink: 0, zap: 0, shake: 0, flashAlpha: 0, items: [], fx: [], particles: [], popups: [],
   });
   state.basket.x = state.basket.targetX = canvas.width / 2;
   $("pauseBtn").textContent = t("pause");
@@ -328,6 +328,8 @@ function spawnItem() {
   let type = "coin";
   if (roll < 0.03) type = "bolt";
   else if (roll < 0.06) type = "twin";
+  else if (roll < 0.1) type = "shrink";
+  else if (roll < 0.125) type = "clear";
   else if (roll > 0.94) type = "heal";
   else if (roll > 0.78) type = "bomb";
   else if (roll > 0.62) type = "rock";
@@ -354,11 +356,16 @@ function spawnItem() {
 const TWIN_SECONDS = 10;
 const TWIN_GAP = 62; // jarak pusat tiap keranjang dari tengah
 
+const SHRINK_SECONDS = 8;
+const SHRINK_SIZE = 0.6;
+const basketSize = () => (state.shrink > 0 ? SHRINK_SIZE : 1);
+const OBSTACLES = ["bomb", "rock", "shrink"];
+
 const basketCenters = () => {
   const { x } = state.basket;
   return state.twin > 0 ? [x - TWIN_GAP, x + TWIN_GAP] : [x];
 };
-const basketHalfWidth = () => state.basket.w / 2 + (state.twin > 0 ? TWIN_GAP : 0) + 6;
+const basketHalfWidth = () => (state.basket.w * basketSize()) / 2 + (state.twin > 0 ? TWIN_GAP : 0) + 6;
 
 // ---------- Gambar ----------
 const logo = new Image();
@@ -540,6 +547,46 @@ function drawZaps() {
   }
 }
 
+function drawShrinkBall(r, time) {
+  drawOrb(r, time, ["#FED7AA", "#F97316", "#7C2D12"], "249, 115, 22");
+  // dua panah yang mengarah ke dalam
+  ctx.fillStyle = "#FFFFFF";
+  for (const side of [-1, 1]) {
+    ctx.beginPath();
+    ctx.moveTo(side * 3, 0);
+    ctx.lineTo(side * 14, -8);
+    ctx.lineTo(side * 14, 8);
+    ctx.fill();
+  }
+}
+
+function drawClearBall(r, time) {
+  drawOrb(r, time, ["#FFFFFF", "#FDE047", "#CA8A04"], "253, 224, 71");
+  ctx.fillStyle = "#7C2D12";
+  ctx.beginPath();
+  for (let i = 0; i < 16; i++) {
+    const a = (i * Math.PI) / 8 + time * 2;
+    const d = i % 2 ? r * 0.3 : r * 0.75;
+    ctx.lineTo(Math.cos(a) * d, Math.sin(a) * d);
+  }
+  ctx.fill();
+}
+
+// Bola penghancur: ledakkan semua rintangan yang ada di layar.
+function clearObstacles() {
+  for (let i = state.items.length - 1; i >= 0; i--) {
+    const other = state.items[i];
+    if (!OBSTACLES.includes(other.type)) continue;
+    state.fx.push({ kind: "fire", x: other.x, y: other.y, age: 0, max: 0.4 });
+    state.fx.push({ kind: "ring", x: other.x, y: other.y, age: 0, max: 0.4 });
+    spawnParticles(other.x, other.y, "#FDE047", 14, 220);
+    other.destroyed = true;
+  }
+  state.flashColor = "253, 224, 71";
+  state.flashAlpha = 0.35;
+  state.shake = 0.25;
+}
+
 function drawItem(item) {
   ctx.save();
   ctx.translate(item.x, item.y);
@@ -558,6 +605,10 @@ function drawItem(item) {
     drawRock(item.radius);
   } else if (item.type === "bolt") {
     drawBoltBall(item.radius, time);
+  } else if (item.type === "shrink") {
+    drawShrinkBall(item.radius, time);
+  } else if (item.type === "clear") {
+    drawClearBall(item.radius, time);
   } else if (item.type === "twin") {
     ctx.rotate(sway);
     drawTwinBall(item.radius, time);
@@ -573,6 +624,7 @@ function drawBasket(x) {
   const { y, w, h, targetX, bounce } = state.basket;
   ctx.save();
   ctx.translate(x, y);
+  ctx.scale(basketSize(), 1);
   ctx.rotate(Math.max(-0.14, Math.min(0.14, (targetX - state.basket.x) * 0.004))); // miring saat bergerak
   ctx.scale(1 + bounce * 0.5, 1 - bounce * 0.6); // membal saat menangkap
 
@@ -739,6 +791,7 @@ function update(dt) {
   if (state.keys.right) state.basket.targetX += moveSpeed * dt;
 
   state.twin = Math.max(0, state.twin - dt);
+  state.shrink = Math.max(0, state.shrink - dt);
   const halfW = basketHalfWidth();
   state.basket.targetX = Math.max(halfW, Math.min(canvas.width - halfW, state.basket.targetX));
   state.basket.x += (state.basket.targetX - state.basket.x) * Math.min(1, dt * 18);
@@ -774,7 +827,7 @@ function update(dt) {
       item.x = Math.max(margin, Math.min(canvas.width - margin, item.baseX + wave * item.zig));
     }
 
-    const hitX = basketCenters().some((cx) => Math.abs(item.x - cx) < b.w / 2 + item.radius * 0.65);
+    const hitX = basketCenters().some((cx) => Math.abs(item.x - cx) < (b.w * basketSize()) / 2 + item.radius * 0.65);
     const hitY = Math.abs(item.y - b.y) < b.h / 2 + item.radius * 0.65;
 
     if (hitX && hitY) {
@@ -802,6 +855,16 @@ function update(dt) {
         playZap();
         spawnParticles(item.x, item.y, "#67E8F9", 22, 240);
         spawnPopup(t("magnet"), item.x, item.y - 18, "#A5F3FC");
+      } else if (item.type === "shrink") {
+        state.shrink = SHRINK_SECONDS;
+        jingle([660, 440, 294, 196], "square", 0.07);
+        spawnParticles(item.x, item.y, "#FB923C", 18, 180);
+        spawnPopup(t("shrink"), item.x, item.y - 18, "#FDBA74");
+      } else if (item.type === "clear") {
+        clearObstacles();
+        playBoom();
+        jingle([784, 1047, 1319, 1568], "sine", 0.1);
+        spawnPopup(t("clear"), item.x, item.y - 18, "#FDE047");
       } else if (item.type === "twin") {
         state.twin = TWIN_SECONDS;
         jingle([659, 880, 1109, 1319], "square", 0.06);
@@ -845,6 +908,8 @@ function update(dt) {
       state.items.splice(i, 1);
     }
   }
+
+  state.items = state.items.filter((item) => !item.destroyed);
 
   if (state.hp <= 0) {
     state.running = false;
