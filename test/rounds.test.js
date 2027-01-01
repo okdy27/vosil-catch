@@ -15,7 +15,7 @@ function setup() {
   const start = (id) => db.prepare("INSERT INTO runs (id, address, started_at) VALUES (?, 'a', ?)")
     .run(id, Math.floor(Date.now() / 1000) - 600);
   const total = () => db.prepare("SELECT SUM(awarded) AS t FROM runs").get().t;
-  return { env: { DB }, start, total };
+  return { env: { DB, DAILY_COIN_CAP: "500" }, start, total };
 }
 const send = (env, runId, round, coins, final = false, seconds = 60) =>
   saveRound(env, "a", { runId, round, coins, seconds, final });

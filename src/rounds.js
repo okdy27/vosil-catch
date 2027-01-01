@@ -32,6 +32,6 @@ export async function saveRound(env, address, { runId, round, coins, seconds, fi
          MAX(0, ?5 - (SELECT COALESCE(SUM(awarded), 0) FROM runs WHERE address = ?6 AND id != ?7 AND started_at >= ?8))))
      WHERE id = ?7 AND finished_at IS NULL AND rounds = ?2 - 1
      RETURNING awarded`,
-  ).bind(coins, round, final ? 1 : 0, now(), DAILY_POINT_CAP, address, String(runId), dayStart).first();
+  ).bind(coins, round, final ? 1 : 0, now(), Number(env.DAILY_COIN_CAP || DAILY_POINT_CAP), address, String(runId), dayStart).first();
   return { added: row ? row.awarded - before.awarded : 0 };
 }

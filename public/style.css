@@ -158,3 +158,14 @@ progress { width: 100%; height: 10px; accent-color: var(--accent); }
   background: radial-gradient(circle at 50% 0, rgba(251, 191, 36, 0.28), transparent 45%), linear-gradient(#2E1065, #12081F); }
 .app[data-page="exchange"] { --bg-card: #0F332C; --bg-elevated: #16453B; --border: #2A6B5B;
   background: radial-gradient(circle at 50% 0, rgba(52, 211, 153, 0.25), transparent 45%), linear-gradient(#064E3B, #051B17); }
+/* Halaman utama: gambar permainan, satu tombol besar, info disembunyikan. */
+.app.home .hud, .app.home .hp-wrap, .app.home #pauseBtn { display: none; }
+#startOverlay { justify-content: flex-end; gap: 8px; overflow: hidden;
+  background: linear-gradient(rgba(11, 19, 48, 0.75), rgba(11, 19, 48, 0) 28%, rgba(11, 19, 48, 0) 62%, rgba(11, 19, 48, 0.94) 82%),
+    #0B1330 url("/hero.jpg") center / cover no-repeat; }
+#startOverlay h1 { font-size: 34px; text-shadow: 0 3px 14px #000; }
+.hero-space { flex: 1; }
+button.big { width: 100%; max-width: 300px; min-height: 58px; font-size: 20px; border-radius: 18px; box-shadow: 0 6px 24px rgba(56, 189, 248, 0.5); }
+.home-links { display: flex; gap: 8px; }
+.sheet { position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; align-items: center; justify-content: safe center;
+  gap: 12px; padding: 20px; overflow-y: auto; background: rgba(11, 19, 48, 0.97); }

@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="/style.css" />
 </head>
 <body>
-  <main class="app">
+  <main class="app home">
     <div class="topbar">
       <div class="brand"><img src="/icon.png" alt="" /> VOSIL Catch</div>
       <div class="controls">
@@ -33,9 +33,20 @@
 
       <div class="overlay" id="startOverlay">
         <h1>VOSIL Catch</h1>
-        <p data-i18n="tagline"></p>
-        <p data-i18n="rate"></p>
-        <div class="legend">
+        <div class="hero-space"></div>
+        <div class="status" id="loginStatus"></div>
+        <div class="status" id="quota"></div>
+        <button id="loginBtn" type="button" data-i18n="login" hidden></button>
+        <button class="primary big" id="startBtn" type="button" data-i18n="play"></button>
+        <div class="home-links">
+          <button type="button" data-panel="howPanel" data-i18n="how"></button>
+          <button type="button" data-panel="profilePanel" data-i18n="profile" id="profileBtn" hidden></button>
+        </div>
+
+        <div class="sheet" id="howPanel" hidden>
+          <p data-i18n="tagline"></p>
+          <p data-i18n="rate"></p>
+          <div class="legend">
           <div><img src="/coin.png" alt="" /> <strong>VOSIL</strong> +1</div>
           <div>✨ <strong data-i18n="gold"></strong> +5</div>
           <div>💣 <strong data-i18n="bomb"></strong> -50% 🪙, -35 HP</div>
@@ -46,22 +57,24 @@
           <div>💥 <span data-i18n="legendClear"></span></div>
           <div>❤️ <strong data-i18n="heal"></strong> +20 HP</div>
         </div>
-        <button id="loginBtn" type="button" data-i18n="login" hidden></button>
-        <button class="claim" type="button" hidden></button>
-        <div class="status" id="loginStatus"></div>
-        <div class="nick" id="nickBox" hidden>
-          <input id="nickInput" type="text" maxlength="16" autocomplete="off" />
-          <button id="nickBtn" type="button" data-i18n="save"></button>
+          <p class="small" data-i18n="notice"></p>
+          <p class="small"><a href="/privacy.html" data-i18n="privacy"></a> · <a href="/terms.html" data-i18n="terms"></a></p>
+          <button type="button" class="close" data-i18n="close"></button>
         </div>
-        <div class="status" id="nickStatus"></div>
-        <div class="wallet" id="walletBox" hidden>
-          <span data-i18n="wallet"></span>: <strong id="walletBalance">…</strong>
-          <button id="refreshBtn" type="button" aria-label="Refresh">↻</button>
+
+        <div class="sheet" id="profilePanel" hidden>
+          <div class="nick" id="nickBox" hidden>
+            <input id="nickInput" type="text" maxlength="16" autocomplete="off" />
+            <button id="nickBtn" type="button" data-i18n="save"></button>
+          </div>
+          <div class="status" id="nickStatus"></div>
+          <div class="wallet" id="walletBox" hidden>
+            <span data-i18n="wallet"></span>: <strong id="walletBalance">…</strong>
+            <button id="refreshBtn" type="button" aria-label="Refresh">↻</button>
+          </div>
+          <button class="claim" type="button" hidden></button>
+          <button type="button" class="close" data-i18n="close"></button>
         </div>
-        <div class="status" id="quota"></div>
-        <button class="primary" id="startBtn" type="button" data-i18n="play"></button>
-        <p class="small" data-i18n="notice"></p>
-        <p class="small"><a href="/privacy.html" data-i18n="privacy"></a> · <a href="/terms.html" data-i18n="terms"></a></p>
       </div>
 
       <div class="overlay hidden" id="gameOverOverlay">
@@ -75,6 +88,7 @@
           <button class="claim" type="button" hidden></button>
         </div>
         <button class="primary" id="restartBtn" type="button" data-i18n="again"></button>
+        <button id="menuBtn" type="button" data-i18n="menu"></button>
       </div>
     </div>
 

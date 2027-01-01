@@ -5,7 +5,7 @@ Acuan: https://docs.world.org/mini-apps/guidelines/app-guidelines (diperiksa 1 J
 ## Temuan pada kode rangka dan perbaikannya
 | Temuan | Perbaikan |
 |---|---|
-| Coin hanya dihitung di browser, mudah dimanipulasi | Skor dicatat server: sesi sekali pakai, cek kewajaran, batas 500 coin per hari |
+| Coin hanya dihitung di browser, mudah dimanipulasi | Skor dicatat server: sesi sekali pakai, cek kewajaran, batas 5.000 coin per hari |
 | "Klaim $VOS (Demo)" dan "Earn $VOS" menjanjikan token yang belum ada | Diganti "Poin VOS" tanpa nilai uang (penilaian saya, bukan aturan tertulis) |
 | Footer di bawah game (pedoman menyarankan tanpa footer) | Dihapus, layout layar penuh `100dvh` |
 | Canvas gepeng pada layar pendek | Rasio dijaga, posisi sentuh disesuaikan |

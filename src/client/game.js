@@ -146,6 +146,7 @@ async function resetGame() {
   state.basket.x = state.basket.targetX = canvas.width / 2;
   $("pauseBtn").textContent = t("pause");
   $("startOverlay").classList.add("hidden");
+  document.querySelector(".app").classList.remove("home");
   $("gameOverOverlay").classList.add("hidden");
   reports = Promise.resolve();
   recorded = 0;
@@ -453,6 +454,7 @@ function applyLogin(login) {
     points: login.points.toLocaleString(lang),
   });
   $("loginBtn").hidden = true;
+  $("profileBtn").hidden = false;
   $("startBtn").textContent = t("play");
   loadTickets();
   recoverTicket();
@@ -1226,6 +1228,19 @@ $("soundBtn").addEventListener("click", () => {
 });
 $("startBtn").addEventListener("click", resetGame);
 $("restartBtn").addEventListener("click", resetGame);
+// Kembali ke halaman utama.
+$("menuBtn").addEventListener("click", () => {
+  $("gameOverOverlay").classList.add("hidden");
+  $("startOverlay").classList.remove("hidden");
+  document.querySelector(".app").classList.add("home");
+  state.items = [];
+});
+for (const button of document.querySelectorAll("[data-panel]")) {
+  button.addEventListener("click", () => { $(button.dataset.panel).hidden = false; });
+}
+for (const button of document.querySelectorAll(".sheet .close")) {
+  button.addEventListener("click", () => { button.closest(".sheet").hidden = true; });
+}
 $("loginBtn").addEventListener("click", signIn);
 $("refreshBtn").addEventListener("click", refreshBalance);
 document.querySelectorAll("[data-tab]").forEach((b) => b.addEventListener("click", () => showTab(b.dataset.tab)));
