@@ -24,6 +24,7 @@ function setup() {
 
 const chain = (to, value = 10n) => ({
   transfers: async () => [],
+  recentTransfers: async () => [],
   txHash: async () => "0x" + "ab".repeat(32),
   order: async () => ({ amount: "10" }),
   receipt: async () => ({ status: "success", logs: [{
@@ -58,10 +59,18 @@ test("saat tiket mati, permainan tidak dibatasi", async () => {
 test("pembayaran dipulihkan dari riwayat blockchain bila layanan World tidak menjawab", async () => {
   const env = setup();
   const log = { address: token, transactionHash: "0x" + "cd".repeat(32), args: { from: player, to: wallet, value: 10n } };
-  const broken = { order: async () => ({ amount: "10" }), txHash: async () => null, receipt: async () => null, transfers: async () => [log] };
-  const first = await confirmPurchase(env, player, { userOpHash: "0x1" }, broken);
+  const broken = { order: async () => ({ amount: "10" }), txHash: async () => null, receipt: async () => null, transfers: async () => [log], recentTransfers: async () => [] };
+  const first = await confirmPurchase(env, player, { userOpHash: "0x1", deep: true }, broken);
   assert.deepEqual([first.confirmed, first.added, first.tickets], [true, 5, 5]);
-  const again = await confirmPurchase(env, player, {}, broken);
+  const again = await confirmPurchase(env, player, { deep: true }, broken);
   assert.equal(again.pending, true);
   assert.equal((await quota(env, player)).tickets, 5);
+});
+
+test("kiriman terbaru tetap ditemukan walau userOpHash tidak bisa dicek", async () => {
+  const env = setup();
+  const base = chain(wallet);
+  const result = await confirmPurchase(env, player, { userOpHash: "0x1" },
+    { ...base, txHash: async () => null, recentTransfers: async () => ["0x" + "ef".repeat(32)] });
+  assert.deepEqual([result.confirmed, result.added], [true, 5]);
 });

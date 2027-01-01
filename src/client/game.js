@@ -286,7 +286,7 @@ async function recoverTicket() {
   try { pending = localStorage.getItem(PENDING_KEY); } catch {}
   try {
     if (!(await api("/api/tickets")).enabled) return;
-    await confirmTicket(pending ? { userOpHash: pending } : {}, { silent: true, tries: 1 });
+    await confirmTicket(pending ? { userOpHash: pending, deep: true } : {}, { silent: true, tries: 1 });
   } catch {}
 }
 
@@ -311,20 +311,36 @@ function showPay(stage, text) {
   $("payClose").hidden = stage === "send";
 }
 
+// Sama seperti pustaka resmi World: tanya status transaksi langsung dari aplikasi.
+async function lookupTxHash(userOpHash) {
+  try {
+    const res = await fetch(`https://developer.world.org/api/v2/minikit/userop/${userOpHash}`, { signal: AbortSignal.timeout(3000) });
+    return (await res.json()).transaction_hash || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 let checking = false;
+
 // Memeriksa pembayaran sampai tiket masuk. Disimpan dulu, agar tidak hilang bila app ditutup.
-async function confirmTicket(body, { silent = false, tries = 20 } = {}) {
+async function confirmTicket(body, { silent = false, tries = 40 } = {}) {
   if (checking) return;
   checking = true;
   if (!silent) showPay("chain", t("paying"));
+  const started = Date.now();
   let reason = "";
   for (let i = 0; i < tries; i++) {
     try {
-      const data = await api("/api/tickets/confirm", body);
+      const txHash = body.txHash || (body.userOpHash && (await lookupTxHash(body.userOpHash)));
+      const data = await api("/api/tickets/confirm", { ...body, txHash });
       if (data.confirmed) {
         store(null);
+        if (!silent) await sleep(Math.max(0, 1200 - (Date.now() - started))); // animasi sempat terlihat
         if (data.added || !silent) {
           showPay("done", data.added ? t("bought", { plays: data.added, tickets: data.tickets }) : t("already", { tickets: data.tickets }));
+          setTimeout(() => { if ($("payOverlay").dataset.stage === "done") $("payOverlay").hidden = true; }, 3000);
         }
         loadTickets();
         refreshBalance();
@@ -336,7 +352,7 @@ async function confirmTicket(body, { silent = false, tries = 20 } = {}) {
       reason = String(err.message);
       if (reason.startsWith("422")) break;
     }
-    if (i < tries - 1) await new Promise((done) => setTimeout(done, 3000));
+    if (i < tries - 1) await sleep(1000);
   }
   checking = false;
   if (!silent) showPay("wait", `${t("payPending")}${reason ? ` [${reason.slice(0, 100)}]` : ""}`);
@@ -345,22 +361,24 @@ async function confirmTicket(body, { silent = false, tries = 20 } = {}) {
 async function buyTickets() {
   const button = $("buyBtn");
   button.disabled = true;
+  const status = $("ticketStatus");
   try {
     const order = await api("/api/tickets/order");
-    showPay("send", t("approve"));
+    status.textContent = t("approve"); // animasi baru muncul setelah pemain menyetujui
     const result = await MiniKit.sendTransaction({ chainId: 480, transactions: [{ to: order.token, data: order.data }] });
     const userOpHash = result.data?.userOpHash;
     store(userOpHash);
+    status.textContent = "";
     await confirmTicket(userOpHash ? { userOpHash } : {});
   } catch (err) {
-    showPay("wait", `${t("payFailed")} [${String(err?.code || err?.message || err).slice(0, 120)}]`);
+    status.textContent = `${t("payFailed")} [${String(err?.code || err?.message || err).slice(0, 120)}]`;
   }
   button.disabled = false;
 }
 
 function checkPayment() {
   const txHash = $("txInput").value.trim().match(/0x[0-9a-fA-F]{64}/)?.[0]; // boleh tempel tautan Worldscan
-  confirmTicket(txHash ? { txHash } : {}, { tries: 2 });
+  confirmTicket(txHash ? { txHash } : { deep: true }, { tries: 2 });
 }
 
 // ---------- Penukaran ----------

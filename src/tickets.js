@@ -34,7 +34,8 @@ export async function startRun(env, runId, address) {
 
 // Data transaksi yang harus ditandatangani pemain di World App.
 export async function purchaseOrder(env) {
-  const decimals = await client(env).readContract({ address: env.TOKEN_ADDRESS, abi: erc20Abi, functionName: "decimals" });
+  cachedDecimals ??= await client(env).readContract({ address: env.TOKEN_ADDRESS, abi: erc20Abi, functionName: "decimals" });
+  const decimals = cachedDecimals;
   const amount = parseUnits(env.TICKET_PRICE_VOS, decimals);
   return {
     token: env.TOKEN_ADDRESS,
@@ -45,11 +46,50 @@ export async function purchaseOrder(env) {
 
 const TRANSFER = parseAbiItem("event Transfer(address indexed from, address indexed to, uint256 value)");
 const LOOKBACK = 43200n; // sekitar 24 jam (blok 2 detik)
+const RECENT = 150n; // sekitar 5 menit, cukup kecil untuk diterima RPC publik
+const USER_OP = parseAbiItem(
+  "event UserOperationEvent(bytes32 indexed userOpHash, address indexed sender, address indexed paymaster, uint256 nonce, bool success, uint256 actualGasCost, uint256 actualGasUsed)",
+);
+const EXPLORER = "https://worldchain-mainnet.explorer.alchemy.com/api/v2";
+
+// Ambil jawaban pertama yang berhasil dari beberapa sumber.
+const firstOf = (tasks) => Promise.any(tasks.map(async (task) => {
+  const value = await task;
+  if (!value || value.length === 0) throw new Error("kosong");
+  return value;
+})).catch(() => null);
+
+let cachedDecimals; // decimals token tidak berubah, cukup dibaca sekali
 
 export const chainLookup = (env) => ({
-  async txHash(userOpHash) {
-    const res = await fetch(`https://developer.world.org/api/v2/minikit/userop/${userOpHash}`, { signal: AbortSignal.timeout(5000) });
-    return res.ok ? (await res.json()).transaction_hash : null;
+  // Hash transaksi dari userOpHash: tanya World dan blockchain sekaligus, pakai yang lebih cepat.
+  txHash(userOpHash) {
+    const world = fetch(`https://developer.world.org/api/v2/minikit/userop/${userOpHash}`, { signal: AbortSignal.timeout(4000) })
+      .then(async (res) => (res.ok ? (await res.json()).transaction_hash : null));
+    const onchain = (async () => {
+      const rpc = client(env);
+      const latest = await rpc.getBlockNumber();
+      const logs = await rpc.getLogs({ event: USER_OP, args: { userOpHash }, fromBlock: latest - RECENT, toBlock: latest });
+      return logs[0]?.transactionHash;
+    })();
+    return firstOf([world, onchain]);
+  },
+  // Kiriman VOS yang baru saja terjadi (penjelajah blok atau RPC).
+  async recentTransfers(from) {
+    const explorer = fetch(`${EXPLORER}/addresses/${from}/token-transfers?type=ERC-20&filter=from`, { signal: AbortSignal.timeout(4000) })
+      .then(async (res) => (await res.json()).items
+        .filter((item) => Date.now() - Date.parse(item.timestamp) < 86400_000 &&
+          item.to.hash.toLowerCase() === env.TICKET_WALLET.toLowerCase())
+        .map((item) => item.transaction_hash ?? item.tx_hash));
+    const rpcLogs = (async () => {
+      const rpc = client(env);
+      const latest = await rpc.getBlockNumber();
+      const logs = await rpc.getLogs({
+        address: env.TOKEN_ADDRESS, event: TRANSFER, args: { from, to: env.TICKET_WALLET }, fromBlock: latest - RECENT, toBlock: latest,
+      });
+      return logs.map((log) => log.transactionHash);
+    })();
+    return (await firstOf([explorer, rpcLogs])) ?? [];
   },
   async receipt(hash) {
     try {
@@ -95,7 +135,7 @@ async function addPurchase(env, address, hash) {
 }
 
 // Tiket hanya diberikan jika di blockchain benar ada kiriman VOS dari pemain ini ke dompet tiket.
-export async function confirmPurchase(env, address, { userOpHash, txHash }, chain) {
+export async function confirmPurchase(env, address, { userOpHash, txHash, deep }, chain) {
   const { amount } = await chain.order();
   const matches = (log) =>
     log.address.toLowerCase() === env.TOKEN_ADDRESS.toLowerCase() &&
@@ -103,33 +143,46 @@ export async function confirmPurchase(env, address, { userOpHash, txHash }, chai
     log.args.to.toLowerCase() === env.TICKET_WALLET.toLowerCase() &&
     log.args.value === BigInt(amount);
   const done = async (added) => ({ confirmed: true, added: added * Number(env.TICKET_PLAYS), ...(await quota(env, address)) });
+  // Setiap hash diperiksa lewat receipt di blockchain sebelum tiket diberikan.
+  const paid = async (hash) => {
+    const receipt = await chain.receipt(hash);
+    if (!receipt) return null;
+    return receipt.status === "success" &&
+      parseEventLogs({ abi: erc20Abi, eventName: "Transfer", logs: receipt.logs }).some(matches);
+  };
   const reasons = [];
-
-  // 1. Lewat hash transaksi (ditempel pemain) atau userOpHash dari World App.
-  try {
-    const hash = txHash || (userOpHash && (await chain.txHash(userOpHash)));
-    const receipt = hash && (await chain.receipt(hash));
-    if (receipt) {
-      const ok = receipt.status === "success" &&
-        parseEventLogs({ abi: erc20Abi, eventName: "Transfer", logs: receipt.logs }).some(matches);
-      if (ok) return done(await addPurchase(env, address, hash));
-      if (txHash) return { error: "payment_not_found" };
-    } else if (userOpHash || txHash) reasons.push("belum_ada_di_blockchain");
-  } catch (err) {
-    console.error("cek hash", err);
-    reasons.push("cek_hash_gagal");
-  }
-
-  // 2. Cadangan: cari langsung di blockchain, tidak bergantung pada layanan World.
-  try {
-    let added = 0;
-    for (const log of await chain.transfers(address)) {
-      if (matches(log)) added += await addPurchase(env, address, log.transactionHash);
+  const attempt = async (name, task) => {
+    try {
+      return await task();
+    } catch (err) {
+      console.error(name, err);
+      reasons.push(`${name}_gagal`);
     }
-    if (added) return done(added);
-  } catch (err) {
-    console.error("cek riwayat", err);
-    reasons.push("cek_riwayat_gagal");
+  };
+
+  // 1. Transaksi yang sedang dibeli (paling cepat).
+  const hash = txHash || (userOpHash && (await attempt("cek_userop", () => chain.txHash(userOpHash))));
+  if (hash) {
+    const ok = await attempt("cek_receipt", () => paid(hash));
+    if (ok) return done(await addPurchase(env, address, hash));
+    if (ok === false && txHash) return { error: "payment_not_found" };
   }
-  return { pending: true, reason: reasons.join(",") };
+
+  // 2. Cadangan: kiriman VOS terbaru ke dompet tiket.
+  let added = 0;
+  await attempt("cek_terbaru", async () => {
+    for (const recent of await chain.recentTransfers(address)) {
+      if (await paid(recent)) added += await addPurchase(env, address, recent);
+    }
+  });
+  // 3. Pencarian 24 jam, lambat, hanya saat diminta.
+  if (!added && deep) {
+    await attempt("cek_riwayat", async () => {
+      for (const log of await chain.transfers(address)) {
+        if (matches(log)) added += await addPurchase(env, address, log.transactionHash);
+      }
+    });
+  }
+  if (added) return done(added);
+  return { pending: true, reason: reasons.join(",") || "belum_ada_di_blockchain" };
 }

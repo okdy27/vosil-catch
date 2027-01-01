@@ -133,10 +133,10 @@ const routes = {
     const address = await currentUser(req, env);
     if (!address) return json({ error: "unauthorized" }, 401);
     if (!ticketsEnabled(env)) return json({ error: "tickets_disabled" }, 403);
-    const { userOpHash, txHash } = await req.json();
+    const { userOpHash, txHash, deep } = await req.json();
     const isHash = (h) => h === undefined || /^0x[0-9a-fA-F]{64}$/.test(h);
     if (!isHash(userOpHash) || !isHash(txHash)) return json({ error: "bad_hash" }, 400);
-    const result = await confirmPurchase(env, address, { userOpHash, txHash }, chainLookup(env));
+    const result = await confirmPurchase(env, address, { userOpHash, txHash, deep: deep === true }, chainLookup(env));
     return json(result, result.error ? 422 : 200);
   },
 
