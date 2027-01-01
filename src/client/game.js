@@ -1,7 +1,7 @@
 import { MiniKit } from "@worldcoin/minikit-js";
 import { levelAt, spawnInterval, COINS_PER_VOS_POINT } from "../shared/rules.js";
 import { t, lang } from "./i18n.js";
-import { unlockAudio, toggleSound, playTone, jingle, playBoom, musicTick } from "./audio.js";
+import { unlockAudio, toggleSound, playTone, jingle, playBoom, musicTick, stopMusic } from "./audio.js";
 
 const $ = (id) => document.getElementById(id);
 const canvas = $("gameCanvas");
@@ -47,11 +47,13 @@ const state = {
 let signedIn = false;
 let runId = null;
 let starting = false;
+let restoring = Promise.resolve();
 let rewards = false;
 let balanceCoins = 0;
 
 function setBalance(coins) {
   balanceCoins = coins;
+  $("totalHud").textContent = coins.toLocaleString(lang);
   $("exCoins").textContent = coins.toLocaleString(lang);
   $("exVos").textContent = Math.floor(coins / COINS_PER_VOS_POINT);
   $("exProgress").value = coins % COINS_PER_VOS_POINT;
@@ -97,7 +99,7 @@ async function claim() {
 
 function updateHud() {
   $("coinHud").textContent = state.coins;
-  $("vosHud").textContent = (state.coins / COINS_PER_VOS_POINT).toFixed(3);
+  $("totalHud").textContent = balanceCoins.toLocaleString(lang);
   $("lvHud").textContent = state.level;
   $("bestHud").textContent = state.best;
   $("hpFill").style.width = `${Math.max(0, Math.min(100, (state.hp / state.maxHp) * 100))}%`;
@@ -121,6 +123,7 @@ async function resetGame() {
   unlockAudio(); // harus langsung dari sentuhan pemain
   if (starting) return;
   starting = true;
+  await restoring; // tunggu login tersimpan agar permainan ikut tercatat
   runId = null;
   if (signedIn) {
     try { ({ runId } = await api("/api/run/start", {})); } catch {}
@@ -150,7 +153,8 @@ async function finishGame() {
   status.textContent = t("saving");
   try {
     const result = await api("/api/run/finish", { runId, coins: state.coins, playSeconds: state.elapsed });
-    status.textContent = t("saved", { awarded: result.awarded, points: (result.points / COINS_PER_VOS_POINT).toFixed(3) });
+    status.textContent = t("saved", { awarded: result.awarded, points: result.points.toLocaleString(lang) });
+    if (result.awarded < state.coins) status.textContent += " " + t("capped");
     setBalance(result.points);
   } catch {
     status.textContent = t("failed");
@@ -158,17 +162,12 @@ async function finishGame() {
 }
 
 // ---------- Peringkat ----------
-let boardSort = "best";
-
 async function loadBoard() {
   const list = $("boardList");
   list.textContent = "…";
   $("myRank").textContent = "";
-  for (const b of document.querySelectorAll("[data-sort]")) b.classList.toggle("active", b.dataset.sort === boardSort);
   try {
-    const sort = boardSort;
-    const data = await api(`/api/leaderboard?sort=${sort}`);
-    if (sort !== boardSort) return; // jawaban lama, pemain sudah pindah tab
+    const data = await api("/api/leaderboard");
     $("totalPlayers").textContent = data.players.toLocaleString(lang);
     $("totalGames").textContent = data.games.toLocaleString(lang);
     list.textContent = data.top.length ? "" : t("noPlayers");
@@ -246,6 +245,31 @@ function showTab(name) {
 }
 
 // ---------- World App ----------
+function applyLogin(login) {
+  signedIn = true;
+  rewards = login.rewards;
+  setBalance(login.points);
+  refreshBalance();
+  $("nickBox").hidden = false;
+  $("nickInput").value = login.nickname || "";
+  $("loginStatus").textContent = t("loggedIn", {
+    name: login.nickname || login.username || "player",
+    points: login.points.toLocaleString(lang),
+  });
+  $("loginBtn").hidden = true;
+  $("startBtn").textContent = t("play");
+}
+
+// Login tersimpan 30 hari, jadi tidak perlu menghubungkan wallet setiap masuk.
+async function restoreLogin() {
+  try {
+    applyLogin(await api("/api/me"));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 async function signIn() {
   $("loginBtn").disabled = true;
   let step = "nonce"; // ditampilkan jika gagal, untuk mencari penyebab
@@ -256,18 +280,7 @@ async function signIn() {
     step = "verify";
     const login = await api("/api/login", { payload: result.data, nonce });
     const { points } = login;
-    signedIn = true;
-    rewards = login.rewards;
-    setBalance(points);
-    refreshBalance();
-    $("nickBox").hidden = false;
-    $("nickInput").value = login.nickname || "";
-    $("loginStatus").textContent = t("loggedIn", {
-      name: login.nickname || MiniKit.user?.username || "player",
-      points: (points / COINS_PER_VOS_POINT).toFixed(3),
-    });
-    $("loginBtn").hidden = true;
-    $("startBtn").textContent = t("play");
+    applyLogin(login);
   } catch (err) {
     const reason = String(err?.code || err?.message || err).slice(0, 160);
     $("loginStatus").textContent = `${t("loginFailed")} [${step}: ${reason}]`;
@@ -280,6 +293,8 @@ async function initWorld() {
     const { appId } = await api("/api/config");
     MiniKit.install(appId || undefined);
   } catch {}
+  restoring = restoreLogin();
+  if (await restoring) return;
   if (MiniKit.isInstalled()) $("loginBtn").hidden = false;
   else $("loginStatus").textContent = t("openInWorld");
 }
@@ -586,6 +601,7 @@ function drawBackground() {
 }
 
 function gameOverSound() {
+  stopMusic();
   jingle([392, 330, 262, 196], "sawtooth", 0.07);
 }
 
@@ -812,6 +828,7 @@ function setPaused(paused) {
   if (!state.running) return;
   if (!paused) unlockAudio();
   state.paused = paused;
+  if (paused) stopMusic();
   $("pauseBtn").textContent = t(paused ? "resume" : "pause");
 }
 // Jeda otomatis saat aplikasi diminimalkan.
@@ -826,7 +843,6 @@ $("restartBtn").addEventListener("click", resetGame);
 $("loginBtn").addEventListener("click", signIn);
 $("refreshBtn").addEventListener("click", refreshBalance);
 document.querySelectorAll("[data-tab]").forEach((b) => b.addEventListener("click", () => showTab(b.dataset.tab)));
-document.querySelectorAll("[data-sort]").forEach((b) => b.addEventListener("click", () => { boardSort = b.dataset.sort; loadBoard(); }));
 $("nickBtn").addEventListener("click", saveNickname);
 document.querySelectorAll(".claim").forEach((b) => b.addEventListener("click", claim));
 

@@ -22,15 +22,19 @@ async function label(row) {
   return "Player-" + [...new Uint8Array(hash, 0, 3)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-export async function leaderboard(env, sort, me) {
-  // "best" = skor tertinggi dalam satu permainan (adu skill), "total" = jumlah koin tercatat.
-  const score = sort === "total" ? "SUM(r.awarded)" : "MAX(r.coins)";
+export async function leaderboard(env, me) {
+  // Peringkat = coin yang dimiliki: terkumpul dikurangi yang sudah ditukar menjadi VOS.
   const ranked = `
-    SELECT r.address, p.nickname, p.username, ${score} AS score,
-           RANK() OVER (ORDER BY ${score} DESC) AS rank
-    FROM runs r LEFT JOIN players p ON p.address = r.address
-    WHERE r.finished_at IS NOT NULL
-    GROUP BY r.address`;
+    SELECT address, nickname, username, score, RANK() OVER (ORDER BY score DESC) AS rank
+    FROM (
+      SELECT r.address, p.nickname, p.username,
+             SUM(r.awarded) - (SELECT COALESCE(SUM(coins), 0) FROM payouts x
+                               WHERE x.address = r.address AND x.status != 'failed') AS score
+      FROM runs r LEFT JOIN players p ON p.address = r.address
+      WHERE r.finished_at IS NOT NULL
+      GROUP BY r.address
+    )
+    WHERE score > 0`;
   const totals = await env.DB.prepare(
     "SELECT COUNT(DISTINCT address) AS players, COUNT(*) AS games FROM runs WHERE finished_at IS NOT NULL",
   ).first();

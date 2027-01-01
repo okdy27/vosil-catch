@@ -4,10 +4,12 @@ import { cleanNickname } from "./shared/rules.js";
 import { DAILY_POINT_CAP, maxPlausibleCoins } from "./shared/rules.js";
 import { availableCoins, isHuman, processPayouts, queuePayout, rewardsEnabled, vosBalance, worldChain } from "./rewards.js";
 
-const SESSION_SECONDS = 24 * 60 * 60;
+const SESSION_SECONDS = 30 * 24 * 60 * 60;
 const NONCE_SECONDS = 5 * 60;
 const MAX_RUN_SECONDS = 30 * 60;
 
+const sessionCookie = (token) =>
+  `session=${token}; HttpOnly; Secure; SameSite=Lax; Path=/api; Max-Age=${SESSION_SECONDS}`;
 const json = (data, status = 200, headers = {}) =>
   Response.json(data, { status, headers: { "Cache-Control": "no-store", ...headers } });
 const now = () => Math.floor(Date.now() / 1000);
@@ -78,7 +80,7 @@ const routes = {
       .run();
     const player = await env.DB.prepare("SELECT nickname FROM players WHERE address = ?").bind(address).first();
     return json({ points: await availableCoins(env, address), rewards: rewardsEnabled(env), nickname: player?.nickname }, 200, {
-      "Set-Cookie": `session=${token}; HttpOnly; Secure; SameSite=Lax; Path=/api; Max-Age=${SESSION_SECONDS}`,
+      "Set-Cookie": sessionCookie(token),
     });
   },
 
@@ -125,10 +127,21 @@ const routes = {
     return json({ awarded: row.awarded, points: await availableCoins(env, address) });
   },
 
-  "GET /api/leaderboard": async (req, env) => {
-    const sort = new URL(req.url).searchParams.get("sort") === "total" ? "total" : "best";
-    return json(await leaderboard(env, sort, await currentUser(req, env)));
+  "GET /api/me": async (req, env) => {
+    const address = await currentUser(req, env);
+    if (!address) return json({ error: "unauthorized" }, 401);
+    const token = getCookie(req, "session");
+    await env.DB.prepare("UPDATE sessions SET expires_at = ? WHERE token_hash = ?")
+      .bind(now() + SESSION_SECONDS, await sha256(token)).run();
+    const player = await env.DB.prepare("SELECT nickname, username FROM players WHERE address = ?").bind(address).first();
+    return json(
+      { points: await availableCoins(env, address), rewards: rewardsEnabled(env), nickname: player?.nickname, username: player?.username },
+      200,
+      { "Set-Cookie": sessionCookie(token) },
+    );
   },
+
+  "GET /api/leaderboard": async (req, env) => json(await leaderboard(env, await currentUser(req, env))),
 
   "POST /api/nickname": async (req, env) => {
     const address = await currentUser(req, env);
