@@ -14,8 +14,8 @@
     "TOKEN_ADDRESS": "0x37187dbEBC6778EA23ba9d37eB0Aac8990504544",
     "DAILY_BUDGET_VOS": "5000",
     "TOTAL_BUDGET_VOS": "1000000",
-    "TICKETS_ENABLED": "false", // ubah ke "true" setelah siap
-    "TICKET_WALLET": "",        // ALAMAT dompet hadiah (bukan private key)
+    "TICKETS_ENABLED": "true", // ubah ke "true" setelah siap
+    "TICKET_WALLET": "0x7703A56b4C5269af23df1EB485C754274E36916B",        // ALAMAT dompet hadiah (bukan private key)
     "TICKET_PRICE_VOS": "10",
     "TICKET_PLAYS": "5",
     "FREE_PLAYS": "3"
