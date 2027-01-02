@@ -179,3 +179,7 @@ button.big { width: 100%; max-width: 300px; min-height: 58px; font-size: 20px; b
 .thumbpad strong { font-size: 30px; line-height: 1; }
 .app.playing .hud { padding-top: 4px; padding-bottom: 4px; }
 .app.playing .hud-box { padding-top: 4px; padding-bottom: 4px; }
+/* Warna tombol dibedakan: hijau = menerima VOS (klaim), emas = membayar VOS (beli tiket). */
+button.claim, button.claim.primary { background: linear-gradient(135deg, #4ADE80, #16A34A); border-color: #86EFAC; color: #052E16; font-weight: 800; }
+button#buyBtn { background: linear-gradient(135deg, #FCD34D, #F59E0B); border-color: #FDE68A; color: #451A03; font-weight: 800; }
+button.claim:disabled, button#buyBtn:disabled { opacity: 0.4; }
