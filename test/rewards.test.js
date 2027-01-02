@@ -88,7 +88,7 @@ test("alasan gagal kirim tercatat dan tampil di laporan", async () => {
   give("a", 1424);
   await queuePayout(env, "a");
   const chain = { nextNonce: async () => 0, sign: async () => { throw new Error("insufficient funds"); } };
-  await assert.rejects(processPayouts(env, chain));
+  await processPayouts(env, chain);
   const report = await claimReport(env, async () => null);
   assert.deepEqual([report.claims[0].vos, report.claims[0].status, report.claims[0].error], [1, "queued", "insufficient funds"]);
   assert.equal(await availableCoins(env, "a"), 424);
@@ -97,4 +97,23 @@ test("alasan gagal kirim tercatat dan tampil di laporan", async () => {
 test("private key MetaMask tanpa 0x tetap diterima", () => {
   const key = "1".repeat(64);
   assert.equal(payoutAccount({ PAYOUT_PRIVATE_KEY: key }).address, payoutAccount({ PAYOUT_PRIVATE_KEY: `0x${key}` }).address);
+});
+
+test("klaim yang terlalu besar tidak menahan klaim berikutnya", async () => {
+  const { env, db, give } = setup(1000);
+  give("besar", 900000); give("kecil", 1000);
+  await queuePayout(env, "besar"); await queuePayout(env, "kecil");
+  const nonces = [];
+  await processPayouts(env, {
+    nextNonce: async () => 7,
+    sign: async (to, coins, nonce) => {
+      if (to === "besar") throw new Error("transfer amount exceeds balance");
+      nonces.push(nonce);
+      return { raw: "0x1", hash: "0x2" };
+    },
+    broadcast: async () => {},
+    receiptStatus: async () => null,
+  });
+  assert.deepEqual(db.prepare("SELECT status FROM payouts ORDER BY id").all().map((r) => r.status), ["queued", "signed"]);
+  assert.deepEqual(nonces, [7]);
 });

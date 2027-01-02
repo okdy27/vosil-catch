@@ -50,6 +50,7 @@ let starting = false;
 let restoring = Promise.resolve();
 let rewards = false;
 let balanceCoins = 0;
+let ticketSales = false;
 
 function setBalance(coins) {
   balanceCoins = coins;
@@ -132,8 +133,13 @@ async function resetGame() {
     } catch (err) {
       if (err.message.includes("no_tickets")) {
         starting = false;
-        showTab("exchange");
-        $("ticketStatus").textContent = t("noTickets");
+        await loadTickets();
+        if (ticketSales) {
+          showTab("exchange");
+          $("ticketStatus").textContent = t("noTickets");
+        } else {
+          $("loginStatus").textContent = $("saveStatus").textContent = t("noFree");
+        }
         return;
       }
     }
@@ -288,7 +294,7 @@ async function recoverTicket() {
   let pending = null;
   try { pending = localStorage.getItem(PENDING_KEY); } catch {}
   try {
-    if (!(await api("/api/tickets")).enabled) return;
+    if (!(await api("/api/tickets")).sales) return;
     await confirmTicket(pending ? { userOpHash: pending, deep: true } : {}, { silent: true, tries: 1 });
   } catch {}
 }
@@ -299,9 +305,10 @@ async function loadTickets() {
     // Sisa permainan (gratis + tiket) selalu tampil di sebelah tombol suara.
     $("ticketChip").hidden = !data.enabled;
     if (data.enabled) $("ticketCount").textContent = data.freeLeft + data.tickets;
-    $("ticketBox").hidden = !data.enabled;
+    ticketSales = Boolean(data.sales);
+    $("ticketBox").hidden = !ticketSales;
     $("quota").textContent = data.enabled ? t("quota", { free: data.freeLeft, tickets: data.tickets }) : "";
-    if (data.enabled) $("buyBtn").textContent = t("buy", { plays: data.plays, price: data.price });
+    if (ticketSales) $("buyBtn").textContent = t("buy", { plays: data.plays, price: data.price });
   } catch {}
 }
 

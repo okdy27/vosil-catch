@@ -19,6 +19,7 @@ function setup() {
       run: async () => db.prepare(sql).run(...args) };
     return api;
   } };
+  db.prepare("INSERT INTO players (address, joined_at, verified, verified_at) VALUES (?, 0, 1, ?)").run(player, Math.floor(Date.now() / 1000));
   return { DB, TICKETS_ENABLED: "true", TICKET_WALLET: wallet, TOKEN_ADDRESS: token, FREE_PLAYS: "3", TICKET_PLAYS: "5" };
 }
 
@@ -40,7 +41,7 @@ test("3 gratis, lalu tiket, satu pembayaran hanya sekali", async () => {
   assert.equal(await startRun(env, "x", player), null);
   await confirmPurchase(env, player, { txHash: "0x1" }, chain(wallet));
   await confirmPurchase(env, player, { txHash: "0x1" }, chain(wallet));
-  assert.deepEqual(await quota(env, player), { freeLeft: 0, tickets: 5 });
+  assert.deepEqual(await quota(env, player), { freeLeft: 0, tickets: 5, verified: true });
   for (let i = 0; i < 5; i++) assert.equal((await startRun(env, `p${i}`, player)).paid, 1);
   assert.equal(await startRun(env, "y", player), null);
 });
@@ -51,8 +52,8 @@ test("pembayaran ke dompet lain atau jumlah salah ditolak", async () => {
   assert.equal((await confirmPurchase(env, player, { txHash: "0x1" }, chain(wallet, 9n))).error, "payment_not_found");
 });
 
-test("saat tiket mati, permainan tidak dibatasi", async () => {
-  const env = { ...setup(), TICKETS_ENABLED: "false" };
+test("tanpa FREE_PLAYS, permainan tidak dibatasi", async () => {
+  const env = { ...setup(), TICKETS_ENABLED: "false", FREE_PLAYS: undefined };
   for (let i = 0; i < 6; i++) assert.ok(await startRun(env, `r${i}`, player));
 });
 
@@ -73,4 +74,16 @@ test("kiriman terbaru tetap ditemukan walau userOpHash tidak bisa dicek", async 
   const result = await confirmPurchase(env, player, { userOpHash: "0x1" },
     { ...base, txHash: async () => null, recentTransfers: async () => ["0x" + "ef".repeat(32)] });
   assert.deepEqual([result.confirmed, result.added], [true, 5]);
+});
+
+test("belum terverifikasi dapat 1 permainan, juga saat penjualan tiket mati", async () => {
+  const env = setup();
+  env.TICKETS_ENABLED = "false";
+  await env.DB.prepare("UPDATE players SET verified = 0, verified_at = 0").run();
+  const no = async () => false;
+  assert.equal((await startRun(env, "a", player, no)).paid, 0);
+  assert.equal(await startRun(env, "b", player, no), null);
+  // Setelah verifikasi (dan masa simpan 10 menit lewat), jatah menjadi 3.
+  await env.DB.prepare("UPDATE players SET verified_at = 0").run();
+  assert.deepEqual(await quota(env, player, async () => true), { freeLeft: 2, tickets: 0, verified: true });
 });

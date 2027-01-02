@@ -1,7 +1,6 @@
 // Aturan yang dipakai bersama oleh game (browser) dan server (Worker).
 export const ROUND_SECONDS = 60; // satu level = bertahan satu ronde
 export const MAX_ROUNDS = 60;
-export const DAILY_POINT_CAP = 5000; // coin per pemain per hari (= 5 VOS)
 export const COINS_PER_VOS_POINT = 1000;
 
 export const spawnInterval = (level) => Math.max(0.28, 0.85 - (level - 1) * 0.09);

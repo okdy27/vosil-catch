@@ -1,6 +1,7 @@
 // Jatah gratis harian dan tiket berbayar (dibayar VOS ke dompet hadiah).
 import { createPublicClient, encodeFunctionData, erc20Abi, http, isAddress, parseAbiItem, parseEventLogs, parseUnits } from "viem";
 import { worldchain } from "viem/chains";
+import { isHuman } from "./rewards.js";
 
 const now = () => Math.floor(Date.now() / 1000);
 const dayStart = () => now() - (now() % 86400); // ganti hari pukul 00.00 UTC (07.00 WIB)
@@ -8,18 +9,40 @@ const client = (env) => createPublicClient({ chain: worldchain, transport: http(
 
 export const ticketsEnabled = (env) => env.TICKETS_ENABLED === "true" && isAddress(env.TICKET_WALLET ?? "");
 
-export async function quota(env, address) {
+// Jatah gratis tetap berlaku walaupun penjualan tiket dimatikan.
+export const limitEnabled = (env) => Boolean(env.FREE_PLAYS);
+
+const VERIFIED_CACHE = 86400; // terverifikasi: cek ulang sehari sekali
+const UNVERIFIED_CACHE = 600; // belum: cek ulang tiap 10 menit, agar cepat terbaca setelah verifikasi
+
+export async function freePlays(env, address, check = isHuman) {
+  const player = await env.DB.prepare("SELECT verified, verified_at FROM players WHERE address = ?").bind(address).first();
+  let verified = Boolean(player?.verified);
+  if (!player || now() - player.verified_at > (verified ? VERIFIED_CACHE : UNVERIFIED_CACHE)) {
+    try {
+      verified = Boolean(await check(env, address));
+      await env.DB.prepare("UPDATE players SET verified = ?, verified_at = ? WHERE address = ?")
+        .bind(verified ? 1 : 0, now(), address).run();
+    } catch (err) {
+      console.warn("cek verifikasi", err.shortMessage ?? err.message); // pakai status terakhir
+    }
+  }
+  return { verified, free: Number(verified ? env.FREE_PLAYS : env.FREE_PLAYS_UNVERIFIED || 1) };
+}
+
+export async function quota(env, address, check) {
+  const { verified, free } = await freePlays(env, address, check);
   const row = await env.DB.prepare(
     `SELECT (SELECT COUNT(*) FROM runs WHERE address = ?1 AND paid = 0 AND started_at >= ?2) AS used,
             (SELECT COALESCE(SUM(plays), 0) FROM purchases WHERE address = ?1)
           - (SELECT COUNT(*) FROM runs WHERE address = ?1 AND paid = 1) AS tickets`,
   ).bind(address, dayStart()).first();
-  return { freeLeft: Math.max(0, Number(env.FREE_PLAYS) - row.used), tickets: row.tickets };
+  return { freeLeft: Math.max(0, free - row.used), tickets: row.tickets, verified };
 }
 
 // Mencatat permainan baru. Jatah gratis dipakai dulu, lalu tiket. Satu SQL agar tidak bisa ditembus.
-export async function startRun(env, runId, address) {
-  const limit = ticketsEnabled(env) ? Number(env.FREE_PLAYS) : Number.MAX_SAFE_INTEGER;
+export async function startRun(env, runId, address, check) {
+  const limit = limitEnabled(env) ? (await freePlays(env, address, check)).free : Number.MAX_SAFE_INTEGER;
   return env.DB.prepare(
     `INSERT INTO runs (id, address, started_at, paid)
      SELECT ?1, ?2, ?3, CASE WHEN used < ?5 THEN 0 ELSE 1 END FROM (

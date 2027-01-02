@@ -1,7 +1,7 @@
 // Isi halaman Privasi dan Ketentuan dalam 4 bahasa.
 // ISI DUA BARIS INI SEBELUM MENGIRIM GAME KE WORLD:
-const OPERATOR = "[Tim Vosil]";
-const CONTACT = "[coinvosil@gmail.com]";
+const OPERATOR = "Tim Vosil";
+const CONTACT = "coinvosil@gmail.com";
 
 const UPDATED = "2027-01-02";
 
@@ -20,8 +20,9 @@ const DOCS = {
     terms: ["Terms of Use", [
       ["Purpose", "VOSIL Catch is a casual game for the VOSIL community, for entertainment and as a way to earn VOS through play. It is not an investment and promises no profit."],
       ["How scores are earned", "Items fall at random positions and your score depends on how you move the basket."],
-      ["Rewards", "1000 coins = 1 VOS. Claiming requires an Orb-verified wallet. Up to 5,000 coins per player are recorded each day, and rewards are limited by daily and total budgets. Rewards are not guaranteed and VOS may have little or no value."],
-      ["Play tickets (when offered)", "There are 3 free games a day (reset at 00:00 UTC). 5 extra games can be bought for 10 VOS, paid to the reward wallet. Payments are not refundable. Tickets do not raise the reward rate or the daily limit and do not guarantee any reward."],
+      ["Rewards", "1000 coins = 1 VOS. Claiming requires an Orb-verified wallet. There is no per-player coin limit, but rewards are limited by daily and total budgets and by the reward wallet balance. Rewards are not guaranteed and VOS may have little or no value."],
+      ["Free games", "Orb-verified players get 3 free games a day and other players get 1. The count resets at 00:00 UTC."],
+      ["Play tickets (when offered)", "5 extra games can be bought for 10 VOS, paid to the reward wallet. Payments are not refundable. Tickets do not raise the reward rate or the reward budgets and do not guarantee any reward."],
       ["Fair play", "One person, one account. Bots, automation and manipulated scores are not allowed; affected scores and rewards may be removed or refused."],
       ["Your responsibility", "Use the game only where this is allowed by the laws that apply to you and by World App terms. You are responsible for your own wallet and any taxes."],
       ["Changes", "The game is provided as is. Features, rates and budgets may change, and the game or rewards may be paused or ended."],
@@ -42,8 +43,9 @@ const DOCS = {
     terms: ["Ketentuan Penggunaan", [
       ["Tujuan", "VOSIL Catch adalah game santai untuk komunitas VOSIL, untuk hiburan dan sebagai cara mendapatkan VOS lewat permainan. Bukan investasi dan tidak menjanjikan keuntungan."],
       ["Cara skor didapat", "Benda jatuh di posisi acak dan skor Anda bergantung pada cara Anda menggerakkan keranjang."],
-      ["Hadiah", "1000 coin = 1 VOS. Klaim memerlukan wallet terverifikasi Orb. Paling banyak 5.000 coin per pemain dicatat tiap hari, dan hadiah dibatasi anggaran harian serta total. Hadiah tidak dijamin dan VOS bisa bernilai kecil atau tidak bernilai."],
-      ["Tiket main (bila tersedia)", "Ada 3 permainan gratis per hari (berganti pukul 00.00 UTC). 5 permainan tambahan bisa dibeli seharga 10 VOS, dikirim ke dompet hadiah. Pembayaran tidak dapat dikembalikan. Tiket tidak menaikkan kurs atau batas harian dan tidak menjamin hadiah."],
+      ["Hadiah", "1000 coin = 1 VOS. Klaim memerlukan wallet terverifikasi Orb. Tidak ada batas coin per pemain, tetapi hadiah dibatasi anggaran harian, anggaran total dan saldo dompet hadiah. Hadiah tidak dijamin dan VOS bisa bernilai kecil atau tidak bernilai."],
+      ["Permainan gratis", "Pemain terverifikasi Orb mendapat 3 permainan gratis per hari, pemain lain 1. Jatah berganti pukul 00.00 UTC."],
+      ["Tiket main (bila tersedia)", "5 permainan tambahan bisa dibeli seharga 10 VOS, dikirim ke dompet hadiah. Pembayaran tidak dapat dikembalikan. Tiket tidak menaikkan kurs atau anggaran hadiah dan tidak menjamin hadiah."],
       ["Bermain jujur", "Satu orang, satu akun. Bot, otomatisasi dan manipulasi skor dilarang; skor dan hadiah terkait dapat dihapus atau ditolak."],
       ["Tanggung jawab Anda", "Mainkan hanya bila diizinkan oleh hukum yang berlaku bagi Anda dan ketentuan World App. Anda bertanggung jawab atas wallet dan pajak Anda sendiri."],
       ["Perubahan", "Game disediakan apa adanya. Fitur, kurs dan anggaran dapat berubah, dan game atau hadiah dapat dijeda atau diakhiri."],
@@ -64,8 +66,9 @@ const DOCS = {
     terms: ["ข้อกำหนดการใช้งาน", [
       ["วัตถุประสงค์", "VOSIL Catch เป็นเกมเบาๆ สำหรับชุมชน VOSIL เพื่อความบันเทิงและรับ VOS จากการเล่น ไม่ใช่การลงทุนและไม่รับประกันกำไร"],
       ["คะแนนได้มาอย่างไร", "สิ่งของร่วงลงมาในตำแหน่งสุ่ม คะแนนของคุณขึ้นอยู่กับการขยับตะกร้า"],
-      ["รางวัล", "1000 coin = 1 VOS ต้องใช้กระเป๋าที่ยืนยันด้วย Orb บันทึกได้ไม่เกิน 5,000 coin ต่อผู้เล่นต่อวัน และรางวัลจำกัดด้วยงบรายวันและงบรวม ไม่รับประกันรางวัล และ VOS อาจมีมูลค่าน้อยหรือไม่มีมูลค่า"],
-      ["ตั๋วเล่นเกม (เมื่อเปิดให้ซื้อ)", "เล่นฟรี 3 เกมต่อวัน (รีเซ็ตเวลา 00:00 UTC) ซื้อเพิ่ม 5 เกมได้ในราคา 10 VOS โดยจ่ายเข้ากระเป๋ารางวัล ไม่คืนเงิน ตั๋วไม่เพิ่มอัตรารางวัลหรือขีดจำกัดรายวัน และไม่รับประกันรางวัล"],
+      ["รางวัล", "1000 coin = 1 VOS ต้องใช้กระเป๋าที่ยืนยันด้วย Orb ไม่จำกัดจำนวน coin ต่อผู้เล่น แต่รางวัลจำกัดด้วยงบรายวัน งบรวม และยอดคงเหลือในกระเป๋ารางวัล ไม่รับประกันรางวัล และ VOS อาจมีมูลค่าน้อยหรือไม่มีมูลค่า"],
+      ["เกมฟรี", "ผู้เล่นที่ยืนยันด้วย Orb เล่นฟรีวันละ 3 เกม ผู้เล่นอื่นวันละ 1 เกม รีเซ็ตเวลา 00:00 UTC"],
+      ["ตั๋วเล่นเกม (เมื่อเปิดให้ซื้อ)", "ซื้อเพิ่ม 5 เกมได้ในราคา 10 VOS โดยจ่ายเข้ากระเป๋ารางวัล ไม่คืนเงิน ตั๋วไม่เพิ่มอัตรารางวัลหรืองบรางวัล และไม่รับประกันรางวัล"],
       ["เล่นอย่างยุติธรรม", "หนึ่งคนหนึ่งบัญชี ห้ามใช้บอท ระบบอัตโนมัติ หรือปลอมคะแนน คะแนนและรางวัลที่เกี่ยวข้องอาจถูกลบหรือปฏิเสธ"],
       ["ความรับผิดชอบของคุณ", "เล่นได้เฉพาะเมื่อกฎหมายที่ใช้กับคุณและข้อกำหนดของ World App อนุญาต คุณรับผิดชอบกระเป๋าและภาษีของคุณเอง"],
       ["การเปลี่ยนแปลง", "เกมให้บริการตามสภาพที่เป็น ฟีเจอร์ อัตรา และงบอาจเปลี่ยนแปลง และเกมหรือรางวัลอาจหยุดชั่วคราวหรือยุติ"],
@@ -86,8 +89,9 @@ const DOCS = {
     terms: ["Términos de uso", [
       ["Propósito", "VOSIL Catch es un juego casual para la comunidad VOSIL, para entretenerse y ganar VOS jugando. No es una inversión ni promete ganancias."],
       ["Cómo se suman puntos", "Los objetos caen en posiciones aleatorias y tu puntaje depende de cómo muevas la canasta."],
-      ["Recompensas", "1000 coins = 1 VOS. Para canjear necesitás una billetera verificada con Orb. Se registran hasta 5.000 coins por jugador por día, y las recompensas están limitadas por presupuestos diarios y totales. No están garantizadas y el VOS puede valer poco o nada."],
-      ["Tickets de juego (cuando estén disponibles)", "Hay 3 partidas gratis por día (se renuevan a las 00:00 UTC). Podés comprar 5 partidas extra por 10 VOS, que van a la billetera de recompensas. Los pagos no se reembolsan. Los tickets no mejoran la tasa ni el límite diario y no garantizan recompensas."],
+      ["Recompensas", "1000 coins = 1 VOS. Para canjear necesitás una billetera verificada con Orb. No hay límite de coins por jugador, pero las recompensas están limitadas por presupuestos diarios y totales y por el saldo de la billetera de recompensas. No están garantizadas y el VOS puede valer poco o nada."],
+      ["Partidas gratis", "Los jugadores verificados con Orb tienen 3 partidas gratis por día y los demás 1. Se renuevan a las 00:00 UTC."],
+      ["Tickets de juego (cuando estén disponibles)", "Podés comprar 5 partidas extra por 10 VOS, que van a la billetera de recompensas. Los pagos no se reembolsan. Los tickets no mejoran la tasa ni el presupuesto de recompensas y no garantizan recompensas."],
       ["Juego limpio", "Una persona, una cuenta. No se permiten bots, automatización ni puntajes manipulados; esos puntajes y recompensas pueden borrarse o rechazarse."],
       ["Tu responsabilidad", "Jugá solo si las leyes que te corresponden y los términos de World App lo permiten. Sos responsable de tu billetera y de tus impuestos."],
       ["Cambios", "El juego se ofrece tal como está. Las funciones, tasas y presupuestos pueden cambiar, y el juego o las recompensas pueden pausarse o terminar."],

@@ -111,20 +111,28 @@ export async function processPayouts(env, chain) {
     }
     if (waiting) return;
 
-    const queued = (await env.DB.prepare("SELECT * FROM payouts WHERE status = 'queued' ORDER BY id LIMIT 5").all()).results;
+    const queued = (await env.DB.prepare("SELECT * FROM payouts WHERE status = 'queued' ORDER BY error IS NOT NULL, id LIMIT 10").all()).results;
     if (!queued.length) return;
     let nonce = await chain.nextNonce();
+    const note = (id, err) => env.DB.prepare("UPDATE payouts SET error = ? WHERE id = ?")
+      .bind(String(err.shortMessage ?? err.message).slice(0, 160), id).run();
     for (const p of queued) {
+      let signed_;
       try {
-        const { raw, hash } = await chain.sign(p.address, p.coins, nonce++);
-        // Simpan dulu, baru siarkan.
-        await env.DB.prepare("UPDATE payouts SET status = 'signed', error = NULL, raw_tx = ?, tx_hash = ? WHERE id = ?")
-          .bind(raw, hash, p.id).run();
-        await chain.broadcast(raw);
+        signed_ = await chain.sign(p.address, p.coins, nonce);
       } catch (err) {
-        await env.DB.prepare("UPDATE payouts SET error = ? WHERE id = ?")
-          .bind(String(err.shortMessage ?? err.message).slice(0, 160), p.id).run();
-        throw err;
+        await note(p.id, err); // misalnya saldo dompet kurang untuk klaim besar: lanjut ke klaim berikutnya
+        continue;
+      }
+      nonce++;
+      // Simpan dulu, baru siarkan.
+      await env.DB.prepare("UPDATE payouts SET status = 'signed', error = NULL, raw_tx = ?, tx_hash = ? WHERE id = ?")
+        .bind(signed_.raw, signed_.hash, p.id).run();
+      try {
+        await chain.broadcast(signed_.raw);
+      } catch (err) {
+        await note(p.id, err);
+        throw err; // dikirim ulang pada jadwal berikutnya
       }
     }
   } finally {

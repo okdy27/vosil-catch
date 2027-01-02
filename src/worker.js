@@ -2,7 +2,7 @@ import { verifySiweMessage } from "@worldcoin/minikit-js/siwe";
 import { claimReport, isAdmin } from "./admin.js";
 import { leaderboard, worldUsername } from "./leaderboard.js";
 import { cleanNickname } from "./shared/rules.js";
-import { chainLookup, confirmPurchase, purchaseOrder, quota, startRun, ticketsEnabled } from "./tickets.js";
+import { chainLookup, confirmPurchase, limitEnabled, purchaseOrder, quota, startRun, ticketsEnabled } from "./tickets.js";
 import { saveRound } from "./rounds.js";
 import { availableCoins, isHuman, processPayouts, queuePayout, rewardsEnabled, vosBalance, worldChain } from "./rewards.js";
 
@@ -120,8 +120,8 @@ const routes = {
   "GET /api/tickets": async (req, env) => {
     const address = await currentUser(req, env);
     if (!address) return json({ error: "unauthorized" }, 401);
-    if (!ticketsEnabled(env)) return json({ enabled: false });
-    return json({ enabled: true, price: env.TICKET_PRICE_VOS, plays: env.TICKET_PLAYS, ...(await quota(env, address)) });
+    if (!limitEnabled(env)) return json({ enabled: false, sales: false });
+    return json({ enabled: true, sales: ticketsEnabled(env), price: env.TICKET_PRICE_VOS, plays: env.TICKET_PLAYS, ...(await quota(env, address)) });
   },
 
   "GET /api/tickets/order": async (req, env) => {
