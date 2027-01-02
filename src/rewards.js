@@ -50,9 +50,12 @@ export async function vosBalance(env, address) {
   return formatUnits(raw, decimals);
 }
 
+// MetaMask mengekspor private key tanpa "0x", jadi ditambahkan di sini.
+export const payoutAccount = (env) => privateKeyToAccount(`0x${env.PAYOUT_PRIVATE_KEY.trim().replace(/^0x/i, "")}`);
+
 export function worldChain(env) {
   const client = createPublicClient({ chain: worldchain, transport: http(env.RPC_URL || undefined) });
-  const account = privateKeyToAccount(env.PAYOUT_PRIVATE_KEY);
+  const account = payoutAccount(env);
   let decimals;
   return {
     async sign(to, coins, nonce) {
@@ -94,7 +97,7 @@ export async function processPayouts(env, chain) {
   if (!lock) return;
 
   try {
-    const setStatus = (id, status) => env.DB.prepare("UPDATE payouts SET status = ? WHERE id = ?").bind(status, id).run();
+    const setStatus = (id, status) => env.DB.prepare("UPDATE payouts SET status = ?, error = NULL WHERE id = ?").bind(status, id).run();
     const signed = (await env.DB.prepare("SELECT * FROM payouts WHERE status = 'signed' ORDER BY id").all()).results;
     let waiting = false;
     for (const p of signed) {
@@ -112,11 +115,17 @@ export async function processPayouts(env, chain) {
     if (!queued.length) return;
     let nonce = await chain.nextNonce();
     for (const p of queued) {
-      const { raw, hash } = await chain.sign(p.address, p.coins, nonce++);
-      // Simpan dulu, baru siarkan.
-      await env.DB.prepare("UPDATE payouts SET status = 'signed', raw_tx = ?, tx_hash = ? WHERE id = ?")
-        .bind(raw, hash, p.id).run();
-      await chain.broadcast(raw);
+      try {
+        const { raw, hash } = await chain.sign(p.address, p.coins, nonce++);
+        // Simpan dulu, baru siarkan.
+        await env.DB.prepare("UPDATE payouts SET status = 'signed', error = NULL, raw_tx = ?, tx_hash = ? WHERE id = ?")
+          .bind(raw, hash, p.id).run();
+        await chain.broadcast(raw);
+      } catch (err) {
+        await env.DB.prepare("UPDATE payouts SET error = ? WHERE id = ?")
+          .bind(String(err.shortMessage ?? err.message).slice(0, 160), p.id).run();
+        throw err;
+      }
     }
   } finally {
     await env.DB.prepare("UPDATE locks SET until = 0 WHERE name = 'payout'").run();

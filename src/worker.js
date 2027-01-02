@@ -1,4 +1,5 @@
 import { verifySiweMessage } from "@worldcoin/minikit-js/siwe";
+import { claimReport, isAdmin } from "./admin.js";
 import { leaderboard, worldUsername } from "./leaderboard.js";
 import { cleanNickname } from "./shared/rules.js";
 import { chainLookup, confirmPurchase, purchaseOrder, quota, startRun, ticketsEnabled } from "./tickets.js";
@@ -168,6 +169,9 @@ const routes = {
     if (!address) return json({ error: "unauthorized" }, 401);
     return json({ vos: await vosBalance(env, address) });
   },
+
+  "GET /api/admin/claims": async (req, env) =>
+    (await isAdmin(req, env)) ? json(await claimReport(env)) : json({ error: "unauthorized" }, 401),
 
   "POST /api/claim": async (req, env) => {
     const address = await currentUser(req, env);

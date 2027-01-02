@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex" />
+<title>VOSIL Catch - Pantau Klaim</title>
+<style>
+  body { margin: 0; padding: 16px; background: #0B1330; color: #E8EEFF; font: 14px system-ui, sans-serif; }
+  h1 { font-size: 20px; }
+  input, button { font: inherit; padding: 10px; border-radius: 10px; border: 1px solid #334176; background: #1B2550; color: inherit; }
+  .cards { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+  .card { background: #1B2550; border-radius: 12px; padding: 10px 14px; overflow-wrap: anywhere; }
+  .card b { display: block; font-size: 17px; }
+  .scroll { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; white-space: nowrap; }
+  th, td { text-align: left; padding: 8px; border-bottom: 1px solid #26315f; }
+  a { color: #38BDF8; }
+  .paid { color: #4ADE80; } .failed { color: #F87171; } .queued, .signed { color: #FBBF24; }
+</style>
+</head>
+<body>
+  <h1>Pantau Klaim VOSIL Catch</h1>
+  <form id="form">
+    <input id="token" type="password" placeholder="Token admin" autocomplete="current-password" />
+    <button>Masuk</button>
+  </form>
+  <p id="status"></p>
+  <div class="cards" id="cards"></div>
+  <div class="scroll">
+    <table>
+      <thead><tr><th>#</th><th>Waktu</th><th>Pemain</th><th>Wallet</th><th>VOS</th><th>Status</th><th>Transaksi / alasan</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </div>
+  <script src="/admin.js"></script>
+</body>
+</html>

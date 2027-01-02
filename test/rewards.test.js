@@ -2,12 +2,13 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
-import { availableCoins, queuePayout, processPayouts } from "../src/rewards.js";
+import { claimReport, isAdmin } from "../src/admin.js";
+import { availableCoins, payoutAccount, queuePayout, processPayouts } from "../src/rewards.js";
 
 // Tiruan D1 di atas SQLite bawaan Node.
 function setup(daily = 10, total = 1000) {
   const db = new DatabaseSync(":memory:");
-  for (const f of ["0001_init.sql", "0002_payouts.sql"]) db.exec(readFileSync(`migrations/${f}`, "utf8"));
+  for (const f of ["0001_init.sql", "0002_payouts.sql", "0003_players.sql", "0004_nickname.sql", "0008_payout_error.sql"]) db.exec(readFileSync(`migrations/${f}`, "utf8"));
   const DB = {
     prepare(sql) {
       let args = [];
@@ -71,4 +72,29 @@ test("transaksi yang ditolak mengembalikan saldo", async () => {
   await processPayouts(env, chain);
   await processPayouts(env, chain);
   assert.equal(await availableCoins(env, "a"), 1000);
+});
+
+test("halaman admin hanya terbuka dengan token yang benar", async () => {
+  const req = (token) => new Request("https://x/api/admin/claims", { headers: { Authorization: `Bearer ${token}` } });
+  const env = { ADMIN_TOKEN: "a".repeat(32) };
+  assert.equal(await isAdmin(req("a".repeat(32)), env), true);
+  assert.equal(await isAdmin(req("b".repeat(32)), env), false);
+  assert.equal(await isAdmin(req(""), {}), false);
+  assert.equal(await isAdmin(req("pendek"), { ADMIN_TOKEN: "pendek" }), false);
+});
+
+test("alasan gagal kirim tercatat dan tampil di laporan", async () => {
+  const { env, give } = setup();
+  give("a", 1424);
+  await queuePayout(env, "a");
+  const chain = { nextNonce: async () => 0, sign: async () => { throw new Error("insufficient funds"); } };
+  await assert.rejects(processPayouts(env, chain));
+  const report = await claimReport(env, async () => null);
+  assert.deepEqual([report.claims[0].vos, report.claims[0].status, report.claims[0].error], [1, "queued", "insufficient funds"]);
+  assert.equal(await availableCoins(env, "a"), 424);
+});
+
+test("private key MetaMask tanpa 0x tetap diterima", () => {
+  const key = "1".repeat(64);
+  assert.equal(payoutAccount({ PAYOUT_PRIVATE_KEY: key }).address, payoutAccount({ PAYOUT_PRIVATE_KEY: `0x${key}` }).address);
 });
