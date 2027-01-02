@@ -15,7 +15,7 @@
     "DAILY_BUDGET_VOS": "5000",
     "TOTAL_BUDGET_VOS": "1000000",
     "TICKETS_ENABLED": "true", // ubah ke "true" setelah siap
-    "TICKET_WALLET": "0x7703A56b4C5269af23df1EB485C754274E36916B",        // ALAMAT dompet hadiah (bukan private key)
+    "TICKET_WALLET": "0xeEA237ce6dEc8d8C216E75b6F68e1f821360E031",        // ALAMAT dompet hadiah (bukan private key)
     "TICKET_PRICE_VOS": "10",
     "TICKET_PLAYS": "5",
     "FREE_PLAYS": "3"
