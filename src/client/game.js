@@ -1,6 +1,6 @@
 import { MiniKit } from "@worldcoin/minikit-js";
 import { spawnInterval, ROUND_SECONDS, MAX_ROUNDS, COINS_PER_VOS_POINT } from "../shared/rules.js";
-import { t, lang } from "./i18n.js";
+import { t, lang, locale } from "./i18n.js";
 import { unlockAudio, toggleSound, playTone, jingle, playBoom, musicTick, stopMusic, resetMusic, playZap } from "./audio.js";
 
 const $ = (id) => document.getElementById(id);
@@ -53,11 +53,11 @@ let balanceCoins = 0;
 
 function setBalance(coins) {
   balanceCoins = coins;
-  $("totalHud").textContent = coins.toLocaleString(lang);
-  $("exCoins").textContent = coins.toLocaleString(lang);
+  $("totalHud").textContent = coins.toLocaleString(locale);
+  $("exCoins").textContent = coins.toLocaleString(locale);
   $("exVos").textContent = Math.floor(coins / COINS_PER_VOS_POINT);
   $("exProgress").value = coins % COINS_PER_VOS_POINT;
-  $("exNeed").textContent = t("need", { coins: (COINS_PER_VOS_POINT - (coins % COINS_PER_VOS_POINT)).toLocaleString(lang) });
+  $("exNeed").textContent = t("need", { coins: (COINS_PER_VOS_POINT - (coins % COINS_PER_VOS_POINT)).toLocaleString(locale) });
   for (const btn of document.querySelectorAll(".claim")) {
     btn.hidden = !(signedIn && rewards);
     btn.disabled = balanceCoins < COINS_PER_VOS_POINT;
@@ -71,7 +71,7 @@ async function refreshBalance() {
   $("walletBalance").textContent = "…";
   try {
     const { vos } = await api("/api/balance");
-    $("walletBalance").textContent = `${Number(vos).toLocaleString(lang, { maximumFractionDigits: 4 })} VOS`;
+    $("walletBalance").textContent = `${Number(vos).toLocaleString(locale, { maximumFractionDigits: 4 })} VOS`;
   } catch {
     $("walletBalance").textContent = t("balanceFailed");
   }
@@ -99,7 +99,7 @@ async function claim() {
 
 function updateHud() {
   $("coinHud").textContent = state.coins;
-  $("totalHud").textContent = balanceCoins.toLocaleString(lang);
+  $("totalHud").textContent = balanceCoins.toLocaleString(locale);
   $("lvHud").textContent = state.level;
   $("bestHud").textContent = state.best;
   $("hpFill").style.width = `${Math.max(0, Math.min(100, (state.hp / state.maxHp) * 100))}%`;
@@ -217,7 +217,7 @@ async function finishGame() {
     status.textContent = t("failed");
     return;
   }
-  status.textContent = t("saved", { awarded: recorded, points: balanceCoins.toLocaleString(lang) });
+  status.textContent = t("saved", { awarded: recorded, points: balanceCoins.toLocaleString(locale) });
   if (recorded < total) status.textContent += " " + t("capped");
 }
 
@@ -242,7 +242,7 @@ function drawRound() {
     ctx.fillText(t("roundDone", { round: state.level - 1 }), canvas.width / 2, canvas.height * 0.36);
     ctx.fillStyle = "#FFFFFF";
     ctx.font = "700 24px system-ui, sans-serif";
-    ctx.fillText(`+${lastRoundCoins} coin`, canvas.width / 2, canvas.height * 0.36 + 44);
+    ctx.fillText(t("plusCoins", { coins: lastRoundCoins }), canvas.width / 2, canvas.height * 0.36 + 44);
   } else {
     ctx.fillStyle = "#A5F3FC";
     ctx.font = "800 28px system-ui, sans-serif";
@@ -260,20 +260,20 @@ async function loadBoard() {
   $("myRank").textContent = "";
   try {
     const data = await api("/api/leaderboard");
-    $("totalPlayers").textContent = data.players.toLocaleString(lang);
-    $("totalGames").textContent = data.games.toLocaleString(lang);
+    $("totalPlayers").textContent = data.players.toLocaleString(locale);
+    $("totalGames").textContent = data.games.toLocaleString(locale);
     list.textContent = data.top.length ? "" : t("noPlayers");
     for (const row of data.top) {
       const li = document.createElement("li");
       li.classList.toggle("me", row.me);
-      for (const text of [["🥇", "🥈", "🥉"][row.rank - 1] ?? row.rank, row.name, row.score.toLocaleString(lang)]) {
+      for (const text of [["🥇", "🥈", "🥉"][row.rank - 1] ?? row.rank, row.name, row.score.toLocaleString(locale)]) {
         const span = document.createElement("span");
         span.textContent = text;
         li.append(span);
       }
       list.append(li);
     }
-    if (data.mine) $("myRank").textContent = t("myRank", { rank: data.mine.rank, score: data.mine.score.toLocaleString(lang) });
+    if (data.mine) $("myRank").textContent = t("myRank", { rank: data.mine.rank, score: data.mine.score.toLocaleString(locale) });
   } catch {
     list.textContent = t("boardFailed");
   }
@@ -404,7 +404,7 @@ async function loadExchange(keepStatus) {
     for (const p of data.history) {
       const li = document.createElement("li");
       const info = document.createElement("span");
-      info.textContent = `${p.coins / COINS_PER_VOS_POINT} VOS · ${new Date(p.created_at * 1000).toLocaleDateString(lang)}`;
+      info.textContent = `${p.coins / COINS_PER_VOS_POINT} VOS · ${new Date(p.created_at * 1000).toLocaleDateString(locale)}`;
       const state_ = document.createElement(p.tx_hash ? "a" : "span");
       state_.textContent = t(`status_${p.status}`);
       if (p.tx_hash) state_.href = `https://worldscan.org/tx/${p.tx_hash}`;
@@ -453,7 +453,7 @@ function applyLogin(login) {
   $("nickInput").value = login.nickname || "";
   $("loginStatus").textContent = t("loggedIn", {
     name: login.nickname || login.username || "player",
-    points: login.points.toLocaleString(lang),
+    points: login.points.toLocaleString(locale),
   });
   $("loginBtn").hidden = true;
   $("profileBtn").hidden = false;

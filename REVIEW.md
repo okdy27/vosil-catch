@@ -9,7 +9,7 @@ Acuan: https://docs.world.org/mini-apps/guidelines/app-guidelines (diperiksa 1 J
 | "Klaim $VOS (Demo)" dan "Earn $VOS" menjanjikan token yang belum ada | Diganti "Poin VOS" tanpa nilai uang (penilaian saya, bukan aturan tertulis) |
 | Footer di bawah game (pedoman menyarankan tanpa footer) | Dihapus, layout layar penuh `100dvh` |
 | Canvas gepeng pada layar pendek | Rasio dijaga, posisi sentuh disesuaikan |
-| Hanya bahasa Indonesia | Indonesia dan Inggris |
+| Hanya bahasa Indonesia | Indonesia, Inggris, Thai, Spanyol (Argentina) |
 | Efek membeku saat Game Over | Efek tetap berjalan |
 | Tidak jeda saat app diminimalkan | Jeda otomatis |
 
@@ -23,11 +23,13 @@ Acuan: https://docs.world.org/mini-apps/guidelines/app-guidelines (diperiksa 1 J
 - [x] Hadiah bergantung pada keterampilan. Benda jatuh secara acak, jadi jelaskan ke reviewer bahwa skor ditentukan gerakan pemain
 - [ ] Diuji di World App asli (Android dan iOS): login, suara, sentuhan
 - [ ] Waktu muat awal maksimal 2-3 detik di jaringan HP
-- [ ] Bahasa prioritas lain: Spanyol, Thai, Jepang, Korea, Portugis
-- [ ] Lengkapi Privasi dan Ketentuan (email, nama pengelola)
+- [x] Spanyol dan Thai
+- [ ] Bahasa prioritas lain: Jepang, Korea, Portugis
+- [ ] Isi nama pengelola dan email di `public/legal.js` (teks Privasi dan Ketentuan sudah ada)
 - [ ] App ID dan database D1 diisi
 
 ## Risiko yang masih ada
+- Tiket berbayar (10 VOS) bersama hadiah VOS bisa dinilai "akses berbayar yang menaikkan hasil finansial", yang dilarang. Untuk submit, set `TICKETS_ENABLED` ke `"false"`.
 - Anti-curang hanya dasar. Bot atau request palsu yang "wajar" tetap bisa lolos sampai batas harian.
 - Satu orang bisa memakai banyak wallet. Sebelum ada hadiah bernilai, tambahkan verifikasi World ID (IDKit).
 - Jika Poin VOS nanti dijadikan token atau hadiah bernilai, minta nasihat hukum dan cek ulang pedoman.
