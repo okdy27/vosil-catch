@@ -141,7 +141,7 @@ async function resetGame() {
   }
   Object.assign(state, {
     running: true, paused: false, coins: 0, hp: 100, elapsed: 0, level: 1,
-    spawnTimer: 0, twin: 0, shrink: 0, zap: 0, banked: 0, countdown: COUNTDOWN, timeLeft: ROUND_SECONDS, shake: 0, flashAlpha: 0, items: [], fx: [], particles: [], popups: [],
+    spawnTimer: 0, twin: 0, shrink: 0, shield: 0, freeze: 0, safe: 0, zap: 0, banked: 0, countdown: COUNTDOWN, timeLeft: ROUND_SECONDS, shake: 0, flashAlpha: 0, items: [], fx: [], particles: [], popups: [],
   });
   state.basket.x = state.basket.targetX = canvas.width / 2;
   $("pauseBtn").textContent = t("pause");
@@ -194,7 +194,7 @@ function endRound() {
   state.timeLeft = ROUND_SECONDS;
   state.countdown = COUNTDOWN + 2; // 2 detik ucapan selamat, lalu 3, 2, 1
   state.items = [];
-  state.twin = state.shrink = 0;
+  state.twin = state.shrink = state.shield = state.freeze = state.safe = 0;
   jingle([523, 659, 784, 1047, 1319]);
   updateHud();
 }
@@ -526,8 +526,13 @@ function spawnItem() {
   const baseSpeed = (115 + Math.random() * 65) * speedScale;
   const roll = Math.random();
 
+  // Benda tambahan diundi lebih dulu; ranjau es mulai level 4, meteor mulai level 5.
+  const extra = Math.random();
   let type = "coin";
-  if (roll < 0.03) type = "bolt";
+  if (extra < 0.03) type = "shield";
+  else if (extra < 0.1 && state.level >= 4) type = "ice";
+  else if (extra >= 0.1 && extra < 0.16 && state.level >= 5) type = "meteor";
+  else if (roll < 0.03) type = "bolt";
   else if (roll < 0.06) type = "twin";
   else if (roll < 0.1) type = "shrink";
   else if (roll < 0.125) type = "clear";
@@ -536,7 +541,7 @@ function spawnItem() {
   else if (roll > 0.62) type = "rock";
   else if (roll > 0.50) type = "gold";
 
-  const radius = type === "bomb" ? 22 : type === "rock" ? 20 : 21;
+  const radius = type === "meteor" ? 24 : type === "bomb" ? 22 : type === "rock" ? 20 : 21;
   const x = radius + 16 + Math.random() * (canvas.width - (radius + 16) * 2);
 
   state.items.push({
@@ -546,7 +551,8 @@ function spawnItem() {
     age: 0,
     zig: type === "bomb" && state.level >= 2 ? Math.min(130, 25 + state.level * 18) * (Math.random() < 0.5 ? -1 : 1) : 0,
     y: -radius - 10,
-    vy: baseSpeed,
+    vy: type === "meteor" ? baseSpeed * 2 : baseSpeed,
+    warn: type === "meteor" ? METEOR_WARNING : 0, // meteor menunggu di atas selama garis peringatan tampil
     radius,
     rot: Math.random() * Math.PI * 2,
     vRot: (Math.random() - 0.5) * 3.5
@@ -560,7 +566,16 @@ const TWIN_GAP = 62; // jarak pusat tiap keranjang dari tengah
 const SHRINK_SECONDS = 8;
 const SHRINK_SIZE = 0.6;
 const basketSize = () => (state.shrink > 0 ? SHRINK_SIZE : 1);
-const OBSTACLES = ["bomb", "rock", "shrink"];
+const OBSTACLES = ["bomb", "rock", "shrink", "ice", "meteor"];
+
+const SHIELD_SECONDS = 5;
+const SHIELD_BLOCKS = ["bomb", "ice", "meteor"]; // batu tidak ditangkis
+const FREEZE_SECONDS = 2;
+const FREEZE_SPEED = 0.4; // 60% lebih lambat
+const FREEZE_MAX_SPEED = 200; // piksel per detik saat beku
+const METEOR_WARNING = 0.7;
+const METEOR_SAFE_SECONDS = 0.5;
+const HARMFUL = ["bomb", "rock", "ice", "meteor"];
 
 const basketCenters = () => {
   const { x } = state.basket;
@@ -773,6 +788,87 @@ function drawClearBall(r, time) {
   ctx.fill();
 }
 
+function drawShieldBall(r, time) {
+  drawOrb(r, time, ["#FFFFFF", "#6EE7B7", "#047857"], "52, 211, 153");
+  ctx.beginPath();
+  ctx.moveTo(0, -11);
+  ctx.lineTo(10, -7);
+  ctx.quadraticCurveTo(9, 7, 0, 13);
+  ctx.quadraticCurveTo(-9, 7, -10, -7);
+  ctx.closePath();
+  ctx.fillStyle = "#FFFFFF";
+  ctx.fill();
+}
+
+// Ranjau es: bola biru pucat berduri.
+function drawIceMine(r, time) {
+  glow(0, 0, r, "186, 230, 253");
+  ctx.strokeStyle = "#E0F2FE";
+  ctx.lineWidth = 4;
+  for (let i = 0; i < 8; i++) {
+    const a = (i * Math.PI) / 4 + time;
+    ctx.beginPath();
+    ctx.moveTo(Math.cos(a) * r * 0.6, Math.sin(a) * r * 0.6);
+    ctx.lineTo(Math.cos(a) * r * 1.35, Math.sin(a) * r * 1.35);
+    ctx.stroke();
+  }
+  drawOrb(r * 0.85, time, ["#FFFFFF", "#7DD3FC", "#0369A1"], "125, 211, 252");
+  ctx.fillStyle = "#FFFFFF";
+  ctx.font = "900 17px system-ui, sans-serif";
+  ctx.fillText("❄", 0, 1);
+}
+
+function drawMeteor(r, time) {
+  // ekor api di atas batu
+  for (let i = 5; i >= 1; i--) {
+    const wobble = Math.sin(time * 22 + i) * 4;
+    circle(wobble, -r * 0.55 * i, r * (1 - i * 0.14), `rgba(249, ${90 + i * 25}, 22, ${0.65 - i * 0.1})`);
+  }
+  glow(0, 0, r, "249, 115, 22");
+  drawRock(r * 0.85);
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = "#FB923C";
+  ctx.stroke();
+}
+
+function drawMeteorWarning(item) {
+  const blink = Math.floor(item.warn * 10) % 2;
+  ctx.save();
+  ctx.setLineDash([12, 9]);
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = blink ? "rgba(248, 113, 113, 0.9)" : "rgba(248, 113, 113, 0.45)";
+  ctx.beginPath();
+  ctx.moveTo(item.x, 50);
+  ctx.lineTo(item.x, canvas.height);
+  ctx.stroke();
+  ctx.fillStyle = blink ? "#FDE047" : "#F87171";
+  ctx.font = "900 30px system-ui, sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText("⚠", item.x, 56);
+  ctx.restore();
+}
+
+// Gelembung pelindung dan lapisan beku di sekitar keranjang.
+function drawBasketStatus(x) {
+  const { y, w } = state.basket;
+  const radius = (w * basketSize()) / 2 + 12;
+  if (state.freeze > 0) {
+    circle(x, y, radius * 0.8, "rgba(186, 230, 253, 0.35)");
+    ctx.fillStyle = "#E0F2FE";
+    ctx.font = "900 20px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("❄", x - radius * 0.7, y - 20);
+    ctx.fillText("❄", x + radius * 0.7, y - 20);
+  }
+  if (state.shield > 0 && (state.shield > 1 || Math.floor(state.shield * 8) % 2)) { // berkedip saat hampir habis
+    circle(x, y - 4, radius, "rgba(52, 211, 153, 0.18)");
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = "#6EE7B7";
+    ctx.stroke();
+  }
+}
+
 // Bola penghancur: ledakkan semua rintangan yang ada di layar.
 function clearObstacles() {
   for (let i = state.items.length - 1; i >= 0; i--) {
@@ -794,6 +890,11 @@ function drawItem(item) {
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   const time = state.elapsed + item.x;
+  if (item.warn > 0) {
+    ctx.restore();
+    drawMeteorWarning(item);
+    return;
+  }
   const sway = Math.sin(time * 4) * 0.18;
   if (item.type === "coin" || item.type === "gold") {
     ctx.scale(0.82 + 0.18 * Math.abs(Math.cos(time * 3)), 1); // efek koin berputar
@@ -804,6 +905,12 @@ function drawItem(item) {
   } else if (item.type === "rock") {
     ctx.rotate(item.rot);
     drawRock(item.radius);
+  } else if (item.type === "shield") {
+    drawShieldBall(item.radius, time);
+  } else if (item.type === "ice") {
+    drawIceMine(item.radius, time);
+  } else if (item.type === "meteor") {
+    drawMeteor(item.radius, time);
   } else if (item.type === "bolt") {
     drawBoltBall(item.radius, time);
   } else if (item.type === "shrink") {
@@ -990,7 +1097,11 @@ function update(dt) {
     if (state.timeLeft <= 0 && state.hp > 0) endRound();
   }
 
-  const moveSpeed = 460;
+  state.shield = Math.max(0, state.shield - dt);
+  state.freeze = Math.max(0, state.freeze - dt);
+  state.safe = Math.max(0, state.safe - dt);
+
+  const moveSpeed = state.freeze > 0 ? 460 * FREEZE_SPEED : 460;
   if (state.keys.left) state.basket.targetX -= moveSpeed * dt;
   if (state.keys.right) state.basket.targetX += moveSpeed * dt;
 
@@ -998,7 +1109,9 @@ function update(dt) {
   state.shrink = Math.max(0, state.shrink - dt);
   const halfW = basketHalfWidth();
   state.basket.targetX = Math.max(halfW, Math.min(canvas.width - halfW, state.basket.targetX));
-  state.basket.x += (state.basket.targetX - state.basket.x) * Math.min(1, dt * 18);
+  let step = (state.basket.targetX - state.basket.x) * Math.min(1, dt * 18);
+  if (state.freeze > 0) step = Math.max(-FREEZE_MAX_SPEED * dt, Math.min(FREEZE_MAX_SPEED * dt, step * FREEZE_SPEED));
+  state.basket.x += step;
 
   if (state.countdown <= 0) state.spawnTimer -= dt;
   if (state.countdown <= 0 && state.spawnTimer <= 0) {
@@ -1021,6 +1134,9 @@ function update(dt) {
         item.x += (dx / distance) * move;
         item.y += (dy / distance) * move;
       }
+    } else if (item.warn > 0) {
+      item.warn -= dt;
+      continue; // belum jatuh, belum bisa mengenai
     } else item.y += item.vy * dt;
     item.rot += item.vRot * dt;
     // Mulai level 2 bom bergerak zig-zag, makin lebar tiap level.
@@ -1034,8 +1150,38 @@ function update(dt) {
     const hitX = basketCenters().some((cx) => Math.abs(item.x - cx) < (b.w * basketSize()) / 2 + item.radius * 0.65);
     const hitY = Math.abs(item.y - b.y) < b.h / 2 + item.radius * 0.65;
 
-    if (hitX && hitY) {
-      if (item.type === "coin") {
+    if (hitX && hitY && !(state.safe > 0 && HARMFUL.includes(item.type))) {
+      if (state.shield > 0 && SHIELD_BLOCKS.includes(item.type)) {
+        state.shield = 0; // sekali tahan
+        state.fx.push({ kind: "ring", x: item.x, y: item.y, age: 0, max: 0.45 });
+        spawnParticles(item.x, item.y, "#6EE7B7", 20, 220);
+        spawnPopup(t("blocked"), item.x, item.y - 18, "#A7F3D0");
+        playTone(520, 0.25, "triangle", 0.16);
+      } else if (item.type === "shield") {
+        state.shield = SHIELD_SECONDS;
+        jingle([523, 784, 1047], "triangle", 0.1);
+        spawnParticles(item.x, item.y, "#6EE7B7", 16, 180);
+        spawnPopup(t("shield"), item.x, item.y - 18, "#A7F3D0");
+      } else if (item.type === "ice") {
+        state.hp -= 10;
+        state.freeze = FREEZE_SECONDS;
+        state.flashColor = "125, 211, 252";
+        state.flashAlpha = 0.35;
+        jingle([988, 740, 494], "sine", 0.12);
+        spawnParticles(item.x, item.y, "#BAE6FD", 20, 200);
+        spawnPopup(`${t("frozen")} -10 HP`, item.x, item.y - 18, "#BAE6FD");
+      } else if (item.type === "meteor") {
+        const spilled = Math.ceil(state.coins * 0.25);
+        state.coins -= spilled;
+        state.hp -= 35;
+        state.safe = METEOR_SAFE_SECONDS;
+        state.shake = 0.45;
+        state.flashColor = "249, 115, 22";
+        state.flashAlpha = 0.45;
+        explode(item.x, item.y, spilled);
+        playBoom();
+        spawnPopup(spilled > 0 ? `${t("spilled")} -${spilled}!` : "-35 HP!", item.x, item.y - 20, "#FDBA74");
+      } else if (item.type === "coin") {
         state.coins += 1;
         state.basket.bounce = 0.18;
         jingle([880, 1319], "triangle", 0.1);
@@ -1132,7 +1278,11 @@ function render() {
 
   state.items.forEach(drawItem);
   drawZaps();
+  // Keranjang berkedip selama kebal.
+  if (state.safe > 0 && Math.floor(state.safe * 16) % 2) ctx.globalAlpha = 0.35;
   basketCenters().forEach(drawBasket);
+  ctx.globalAlpha = 1;
+  basketCenters().forEach(drawBasketStatus);
   if (state.twin > 0) {
     ctx.fillStyle = "#F5D0FE";
     ctx.font = "800 14px system-ui, sans-serif";
