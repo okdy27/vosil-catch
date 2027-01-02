@@ -106,8 +106,16 @@ export function playTone(freq, duration, type = "sine", volume = 0.08, delay = 0
   osc.stop(start + duration);
 }
 
-export const jingle = (notes, type = "triangle", volume = 0.09) =>
+export function jingle(notes, type = "triangle", volume = 0.09) {
+  // Saat lagu latar berbunyi, nada melodi akan berbenturan dengannya: pakai bunyi "klik" tanpa nada.
+  if (current) {
+    if (!ready()) return;
+    duck(0.75, 0.1);
+    noise(0.09, "bandpass", notes[notes.length - 1] * 2, volume * 7);
+    return;
+  }
   notes.forEach((n, i) => playTone(n, 0.16, type, volume, i * 0.09));
+}
 
 // Derau acak yang disaring, dipakai untuk ledakan dan listrik.
 function noise(seconds, filterType, frequency, volume, crackle) {

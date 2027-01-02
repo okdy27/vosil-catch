@@ -169,3 +169,13 @@ button.big { width: 100%; max-width: 300px; min-height: 58px; font-size: 20px; b
 .home-links { display: flex; gap: 8px; }
 .sheet { position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; align-items: center; justify-content: safe center;
   gap: 12px; padding: 20px; overflow-y: auto; background: rgba(11, 19, 48, 0.97); }
+/* Saat bermain: menu bawah diganti area geser jempol supaya keranjang tidak tertutup jari. */
+.thumbpad { display: none; }
+.app.playing .tabs, .app.playing #ticketChip { display: none; }
+.app.playing .thumbpad { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+  height: clamp(96px, 16dvh, 150px); flex: none; margin: 8px 14px max(10px, env(safe-area-inset-bottom)); padding: 0 16px;
+  border: 2px dashed var(--border); border-radius: 18px; text-align: center; font-size: 13px; opacity: 0.8;
+  touch-action: none; user-select: none; -webkit-user-select: none; }
+.thumbpad strong { font-size: 30px; line-height: 1; }
+.app.playing .hud { padding-top: 4px; padding-bottom: 4px; }
+.app.playing .hud-box { padding-top: 4px; padding-bottom: 4px; }

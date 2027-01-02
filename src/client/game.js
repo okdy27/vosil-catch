@@ -147,6 +147,7 @@ async function resetGame() {
   $("pauseBtn").textContent = t("pause");
   $("startOverlay").classList.add("hidden");
   document.querySelector(".app").classList.remove("home");
+  setPlaying(true);
   $("gameOverOverlay").classList.add("hidden");
   reports = Promise.resolve();
   recorded = 0;
@@ -199,6 +200,7 @@ function endRound() {
 }
 
 async function finishGame() {
+  setPlaying(false);
   state.keys.left = state.keys.right = false;
   const total = state.banked + state.coins;
   $("finalCoins").textContent = total;
@@ -1186,23 +1188,26 @@ function pointerToCanvasX(clientX) {
 // Sentuhan: geser relatif. Tempel jempol di mana saja, keranjang bergerak sejauh geseran jempol.
 const DRAG_SPEED = 1.4;
 let drag = null;
-canvas.addEventListener("pointerdown", (e) => {
-  if (!state.running || state.paused || drag) return;
-  drag = { id: e.pointerId, lastX: pointerToCanvasX(e.clientX) };
-  canvas.setPointerCapture(e.pointerId);
-});
-canvas.addEventListener("pointermove", (e) => {
-  if (!state.running || state.paused || drag?.id !== e.pointerId) return;
-  const x = pointerToCanvasX(e.clientX);
-  const half = basketHalfWidth();
-  // Dihitung dari gerakan terakhir, jadi di tepi layar tidak ada jeda saat berbalik arah.
-  state.basket.targetX = Math.max(half, Math.min(canvas.width - half, state.basket.targetX + (x - drag.lastX) * DRAG_SPEED));
-  drag.lastX = x;
-});
-const endDrag = (e) => { if (drag?.id === e.pointerId) drag = null; };
-canvas.addEventListener("pointerup", endDrag);
-canvas.addEventListener("pointercancel", endDrag);
-canvas.addEventListener("lostpointercapture", endDrag);
+// Bisa digeser di area permainan maupun di area jempol di bawahnya.
+for (const surface of [canvas, $("thumbPad")]) {
+  surface.addEventListener("pointerdown", (e) => {
+    if (!state.running || state.paused || drag) return;
+    drag = { id: e.pointerId, lastX: pointerToCanvasX(e.clientX) };
+    surface.setPointerCapture(e.pointerId);
+  });
+  surface.addEventListener("pointermove", (e) => {
+    if (!state.running || state.paused || drag?.id !== e.pointerId) return;
+    const x = pointerToCanvasX(e.clientX);
+    const half = basketHalfWidth();
+    // Dihitung dari gerakan terakhir, jadi di tepi layar tidak ada jeda saat berbalik arah.
+    state.basket.targetX = Math.max(half, Math.min(canvas.width - half, state.basket.targetX + (x - drag.lastX) * DRAG_SPEED));
+    drag.lastX = x;
+  });
+  const endDrag = (e) => { if (drag?.id === e.pointerId) drag = null; };
+  surface.addEventListener("pointerup", endDrag);
+  surface.addEventListener("pointercancel", endDrag);
+  surface.addEventListener("lostpointercapture", endDrag);
+}
 
 function onKey(e, pressed) {
   const key = e.key.toLowerCase();
@@ -1212,11 +1217,16 @@ function onKey(e, pressed) {
 window.addEventListener("keydown", (e) => onKey(e, true));
 window.addEventListener("keyup", (e) => onKey(e, false));
 
+// Selama bermain, menu bawah diganti area geser jempol.
+const setPlaying = (on) => document.querySelector(".app").classList.toggle("playing", on);
+
 function setPaused(paused) {
   if (!state.running) return;
   if (!paused) unlockAudio();
   state.paused = paused;
   if (paused) stopMusic();
+  else showTab("play");
+  setPlaying(!paused);
   $("pauseBtn").textContent = t(paused ? "resume" : "pause");
 }
 // Jeda otomatis saat aplikasi diminimalkan.
